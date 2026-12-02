@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 3 页 · 无约束优化入门：最速下降与修正阻尼牛顿 | 机器人中的数值优化</title>
+<link rel="stylesheet" href="../../../_shared/style.css">
+<style>
+  figure.p-img { margin:16px 0; max-width:820px; }
+  figure.p-img img { width:100%; height:auto; border:1px solid var(--rule); border-radius:8px; background:var(--bg2); }
+  figure.p-img figcaption { font-size:0.85rem; color:var(--muted); margin-top:8px; line-height:1.6; }
+</style>
+</head>
+<body>
+<div class="crumb">
+  <div class="container">
+    <a id="nav-home-link" href="../../../index.html">← 返回总目录</a>
+    <span class="crumb-path"><a href="../">机器人中的数值优化</a> / 第 3 页</span>
+  </div>
+</div>
+
+<header class="hero">
+  <div class="container">
+    <div class="kicker">Course 09 · EI75《机器人中的数值优化》</div>
+    <h1>无约束优化入门：最速下降与修正阻尼牛顿</h1>
+    <p class="sub">迭代框架与步长策略 · Armijo 条件与 backtracking · 最速下降两大缺陷 · 牛顿法与二次模型 · 非凸三大问题 · Bunch-Kaufman 修正 —— EI75 第 1 讲压轴（Unconstrained for Nonconvex + Modified Damped Newton）</p>
+    <div class="badges">
+      <span class="badge">汪哲培 主讲</span><span class="badge">2 视频 · 44min</span><span class="badge">课件 p52-79</span>
+    </div>
+  </div>
+</header>
+
+<main class="container has-math">
+<nav class="toc container">
+  <a href="#sec1">无约束优化与最速下降框架</a>
+  <a href="#sec2">步长策略：常数 / 递减 / line search</a>
+  <a href="#sec3">Armijo 条件与 backtracking line search</a>
+  <a href="#sec4">最速下降的两大缺陷</a>
+  <a href="#sec5">牛顿法：用二次模型代理原函数</a>
+  <a href="#sec6">非凸函数上牛顿法的三大问题</a>
+  <a href="#sec7">修正阻尼牛顿法：完整工程流程</a>
+  <a href="#sec8">收敛速率 vs 每步代价</a>
+  <a href="#sec9">课后作业：实现带 Armijo 的最速下降（Rosenbrock）</a>
+</nav>
+
+<section id="sec1">
+<div class="sec-head"><span class="sec-num">01</span><h2>无约束优化与最速下降框架</h2></div>
+<figure class="p-img"><img src="assets/l1p54.png" alt="课件：迭代格式" loading="lazy"><figcaption>课件 p54：无约束优化定义与最速下降的迭代格式。</figcaption></figure>
+<p><strong>无约束优化</strong>：不存在不等式 / 等式约束，单纯 $\min_x f(x)$ 找最优解。最速下降（steepest gradient descent）利用<strong>一阶信息</strong>：在局部找一个让函数值下降最快的方向，沿它不断逼近局部极小。</p>
+$$x_{k+1} = x_k - \tau_k\, \nabla f(x_k)$$
+<p>两个要点：① 对有梯度的函数，最速下降方向 = <strong>负梯度方向</strong>；若函数不可导只有次梯度，则取次梯度集合中<strong>模长最小</strong>元素的负方向（第 2 页第 8 节的结论）。② $\tau_k$ 是步长，需要一个步长策略——这是下一节的主题。</p>
+<p>固定步长的收敛行为有个有趣性质：$x_k$ 越接近最优解，梯度越小，固定步长下每次更新的模长也越小——所以它<strong>会自然慢慢收敛</strong>。</p>
+</section>
+
+<section id="sec2">
+<div class="sec-head"><span class="sec-num">02</span><h2>步长策略：常数 / 递减 / line search</h2></div>
+<figure class="p-img"><img src="assets/l1p57.png" alt="课件：迭代过程" loading="lazy"><figcaption>课件 p57-60：迭代点列沿着负梯度搜索；步长决定收敛行为。</figcaption></figure>
+<p>把最速下降抽象成统一框架：$x_{k+1} = x_k + \tau_k \cdot d_k$（$d_k$ 搜索方向、$\tau_k$ 步长），三种步长策略：</p>
+<div class="pt-list">
+<li><span><strong>常数步长</strong>：$\tau = 0.1$、$0.01$ 或 $1.0$ 都行——简单但有两难（见下）</span></li>
+<li><span><strong>递减步长（diminishing step sizes）</strong>：第一次 $1/1$、第二次 $1/2$、第 $n$ 次 $1/n$——前期能走大步，后期精细收敛</span></li>
+<li><span><strong>Line search</strong>：沿搜索方向取多元函数的一个截面，找这条截面曲线的最低点作为步长——称为 <strong>exact line search</strong>（沿搜索方向使函数下降最多的步长）。但 exact line search 本身就是一个优化问题（要求一个 argmin），有好处也有坏处——能否弱化条件？不需要子优化、又能较快搜索的<strong>条件式步长</strong>称为 <strong>inexact line search</strong>（下节）</span></li>
+</div>
+<h3>常数步长的两难</h3>
+<figure class="p-img"><img src="assets/l1p66.png" alt="课件：步长两难" loading="lazy"><figcaption>课件 p59：常数步长的行为——步长大则震荡（非凸甚至发散），步长小则稳但慢。</figcaption></figure>
+<div class="pt-list">
+<li><span><strong>步长太大</strong>：在最优解附近不断震荡；函数非凸时甚至发散——不收敛到局部极小</span></li>
+<li><span><strong>步长太小</strong>：稳定，迭代充分次数后终会收敛——但需要调用太多次 $f$ 和 $\nabla f$。很多函数的梯度算起来很浪费时间，这是不经济的策略</span></li>
+<li><span><strong>"刚刚好"的步长</strong>：既要保证收敛、又只需几次调用——很难做到，因为常数步长依赖与问题相关的先验去选，<strong>不是一种智能的办法</strong></span></li>
+</div>
+</section>
+
+<section id="sec3">
+<div class="sec-head"><span class="sec-num">03</span><h2>Armijo 条件与 backtracking line search</h2></div>
+<figure class="p-img"><img src="assets/l1p61.png" alt="课件：Armijo条件" loading="lazy"><figcaption>课件 p61-65：Armijo 条件（充分下降条件）与 backtracking line search。</figcaption></figure>
+<p><strong>Armijo 条件</strong>（sufficient decrease condition，充分下降条件）：要求新点的函数值下降得"足够多"——不只比旧点低，还要按步长比例地低：</p>
+$$f(x_k + \tau d_k) \;\le\; f(x_k) + c_1\, \tau\, \nabla f(x_k)^\mathsf{T} d_k, \quad c_1 \in (0, 1)$$
+<p><strong>Backtracking line search</strong> 的执行非常简单：先把步长设为 $1$，检查 Armijo 条件成不成立；不成立就把步长<strong>不断二分</strong>（$1 \to 0.5 \to 0.25 \dots$）直到满足为止，然后按这个步长更新迭代。每次 line search 只需要<strong>函数值</strong>的信息——不需要梯度，更不需要 Hessian，运算很轻。</p>
+</section>
+
+<section id="sec4">
+<div class="sec-head"><span class="sec-num">04</span><h2>最速下降的两大缺陷</h2></div>
+<figure class="p-img"><img src="assets/l1p68.png" alt="课件：两大缺陷" loading="lazy"><figcaption>课件 p66/p68：梯度垂直于等高线导致的锯齿；病态条件数导致性能退化。</figcaption></figure>
+<div class="pt-list">
+<li><span><strong>梯度垂直于等高线 → 锯齿路径</strong>：每步都沿当前点的负梯度走，而梯度总与等高线垂直——相邻两步的方向近乎垂直，路径在山谷里来回弹跳（第 2 页条件数动图的"长椭圆场景"就是它的几何直观）</span></li>
+<li><span><strong>病态条件数（poor conditioning）→ 性能退化</strong>：等高线越扁（条件数越大），锯齿越严重、收敛越慢。想快，就得把<strong>曲率信息</strong>（二阶）利用起来——这正是牛顿法的动机</span></li>
+</div>
+<div class="demo-frame">
+<svg id="opt3" viewBox="0 0 660 220" role="img" aria-label="最速下降与牛顿法对比">
+  <g transform="translate(30,12)">
+    <ellipse cx="140" cy="105" rx="98" ry="34" fill="none" stroke="#2563eb" stroke-width="1.5" opacity="0.55"/>
+    <ellipse cx="140" cy="105" rx="66" ry="22" fill="none" stroke="#2563eb" stroke-width="1.5" opacity="0.4"/>
+    <ellipse cx="140" cy="105" rx="34" ry="11" fill="none" stroke="#2563eb" stroke-width="1.5" opacity="0.28"/>
+    <circle cx="140" cy="105" r="3" fill="#2563eb"/>
+    <path id="o3-sd" d="M 40 40 L 196 52 L 78 74 L 188 86 L 96 96 L 180 103 L 112 110" fill="none" stroke="#dc2626" stroke-width="2" opacity="0"/>
+    <polyline points="40,40 196,52 78,74 188,86 96,96 180,103 112,110" fill="none" stroke="none"/>
+    <text x="140" y="175" text-anchor="middle" class="svg-lab">最速下降 · 7 步锯齿</text>
+  </g>
+  <g transform="translate(370,12)">
+    <ellipse cx="140" cy="105" rx="98" ry="34" fill="none" stroke="#2563eb" stroke-width="1.5" opacity="0.55"/>
+    <ellipse cx="140" cy="105" rx="66" ry="22" fill="none" stroke="#2563eb" stroke-width="1.5" opacity="0.4"/>
+    <ellipse cx="140" cy="105" rx="34" ry="11" fill="none" stroke="#2563eb" stroke-width="1.5" opacity="0.28"/>
+    <circle cx="140" cy="105" r="3" fill="#2563eb"/>
+    <path id="o3-nt" d="M 40 40 L 150 78 L 172 100" fill="none" stroke="#16a34a" stroke-width="2" opacity="0"/>
+    <circle id="o3-dot" cx="40" cy="40" r="5" fill="#f59e0b" opacity="0"/>
+    <text x="140" y="175" text-anchor="middle" class="svg-lab">牛顿法 · 2 步直达</text>
+  </g>
+</svg>
+<div class="demo-bar">
+  <button class="btn" data-replay="opt3">↻ 重播</button>
+  <span id="opt3-status" class="demo-note"></span>
+</div>
+<div class="demo-note">同一个山谷：最速下降 vs 牛顿法</div>
+</div>
+</section>
+
+<section id="sec5">
+<div class="sec-head"><span class="sec-num">05</span><h2>牛顿法：用二次模型代理原函数</h2></div>
+<figure class="p-img"><img src="assets/l1p70.png" alt="课件：牛顿法思想" loading="lazy"><figcaption>课件 p70：在 $x_k$ 处做二阶泰勒展开，把二次模型的最低点作为下一步。</figcaption></figure>
+<p>牛顿法的思想：不仅用一阶信息，<strong>把一阶和二阶都利用起来</strong>。在 $x_k$ 处做二阶泰勒展开得到二次型——这个二次模型是一个<strong>代理函数（surrogate function）</strong>，凸的、容易被优化。每次迭代 minimize 这个代理二次模型，把它的最低点作为 $x_{k+1}$，再在新点做展开——循环往复。</p>
+<p>对二次模型求梯度零点（要求 Hessian 在 $x_k$ 处严格正定、可逆），得到更新公式：</p>
+$$x_{k+1} = x_k - \left(\nabla^2 f(x_k)\right)^{-1} \nabla f(x_k)$$
+<p>减去的部分称为<strong>牛顿步（Newton step）</strong>。在凸函数上的表现：二次模型等高线的最低点直接朝最小点更新，<strong>不像梯度法那样不断震荡</strong>。</p>
+<h3>重要性质：二次函数一步收敛</h3>
+<p>如果 $f$ 本身就是二次函数，它的泰勒展开就是它自己——minimize 展开等价于对二次函数本身求梯度零点。所以<strong>对严格正定的二次函数，牛顿步从任何起点一步收敛到精确解</strong>。这是牛顿法最重要的性质，也是它快的根源：函数越"像二次"，牛顿法越快。</p>
+<figure class="p-img"><img src="assets/l1p73.png" alt="课件：算例" loading="lazy"><figcaption>课件 p71-73：二维凸函数算例——解析写出梯度与 Hessian，验证正定后按牛顿步更新。</figcaption></figure>
+<p>算例：$f(x) = e^{x_1 + 3x_2 - 0.1} + e^{x_1 - 3x_2 - 0.1} + \cdots$ 型的二维凸函数——对 $x_1$、$x_2$ 分别求偏导得到解析梯度（$x_2$ 前有系数 3 与 $-3$，对应项要乘上）；再对每一项各求一次导得到解析 Hessian，验证它在初值处正定，套用牛顿步公式即可迭代。</p>
+</section>
+
+<section id="sec6">
+<div class="sec-head"><span class="sec-num">06</span><h2>非凸函数上牛顿法的三大问题</h2></div>
+<figure class="p-img"><img src="assets/l1p75.png" alt="课件：牛顿法缺陷" loading="lazy"><figcaption>课件 p75：实际中 Hessian 可能奇异且不定——原始牛顿法失效。</figcaption></figure>
+<div class="pt-list">
+<li><span><strong>负曲率</strong>：非凸函数的曲率不是正向的——二次模型不是严格正定的；很多非凸问题的 Hessian 甚至只是半正定（有奇异值为 0 的地方）</span></li>
+<li><span><strong>Hessian 奇异不可逆</strong>：半正定意味着不能对它求逆——牛顿迭代根本完不成。牛顿迭代需要 Hessian 可逆</span></li>
+<li><span><strong>不定 Hessian 的牛顿步可能是上升方向</strong>：只有 Hessian 正定时，其逆才正定，逆乘负梯度才能保证与负梯度的夹角小于 90°（保证下降）；Hessian 不定时，乘出来的"牛顿步"与负梯度夹角超过 90°——<strong>根本不能让函数保持单调下降</strong>。所以必须让牛顿步与最速下降方向的夹角小于 90°，不然 $f$ 不会一直下降</span></li>
+</div>
+</section>
+
+<section id="sec7">
+<div class="sec-head"><span class="sec-num">07</span><h2>修正阻尼牛顿法：完整工程流程</h2></div>
+<figure class="p-img"><img src="assets/l1p77.png" alt="课件：practical Newton" loading="lazy"><figcaption>课件 p76-77：practical Newton method——提高非凸函数上的稳健性与可适用性。</figcaption></figure>
+<p>修正阻尼牛顿法（modified damped Newton's method）的完整流程（适用非凸函数，前提 $f$ 连续、一阶/二阶导连续即 Hessian 连续）：</p>
+<div class="pt-list">
+<li><span><strong>停机条件</strong>：初始化 $x_0$，梯度模长小于 $10^{-5}$ 即停止——已差不多到局部最优点</span></li>
+<li><span><strong>算梯度与 Hessian，求修正的牛顿步</strong>：找一个<strong>严格正定</strong>的矩阵 $M$，使它与当前 Hessian 足够接近（$M$ 取 Hessian 时就退化为经典牛顿步）；解 $Md = -\nabla f$。这样既保证了正定（方向一定下降：$d$ 与负梯度夹角必小于 90°），又让更新足够接近真牛顿步、保持快</span></li>
+<li><span><strong>backtracking line search</strong>：找满足 Armijo 条件的步长，让函数下降更充分——line search 只算函数值，不碰梯度与 Hessian</span></li>
+<li><span><strong>不求逆，解线性方程组</strong>：不要真的把 $M$ 的逆求出来——直接解 $Md = -\nabla f$ 这个线性方程组，比求逆更高效。用成熟稳定的 linear solver（第 8 页会专门讲）</span></li>
+</div>
+<h3>情形一：凸但半正定（Hessian 奇异）——加 εI</h3>
+<p>凸函数 Hessian 必半正定。把 Hessian 加上一个足够小的单位阵扰动：$M = \nabla^2 f + \epsilon I$——存在 $x \ne 0$ 使 $x^\mathsf{T} H x = 0$ 时，加上 $x^\mathsf{T} \epsilon I x = \epsilon\|x\|^2$ 后永远不为零，$M$ 变成<strong>严格正定</strong>。$\epsilon$ 的取法：可以取 $\nabla f$ 无穷范数（梯度里绝对值最大的分量）乘一个较小系数（如 0.1）。<strong>关键约束：$\epsilon$ 必须随梯度趋零而趋零</strong>（可以除以十、除以一百，但必须保持这个形式）——这样才能保证整个算法的收敛性。求出的 $d$ 与真牛顿步足够近、与负梯度夹角小于 90°，沿它搜索必下降。$M$ 严格正定后用 <strong>Cholesky 分解</strong> $M = LL^\mathsf{T}$（对称严格正定 → 下三角 × 上三角，很快），快速解出 $d$。</p>
+<h3>情形二：非凸不定——Bunch-Kaufman 分解</h3>
+<p>Hessian 不定时，做 <strong>Bunch-Kaufman 分解</strong> $H = L B L^\mathsf{T}$：$L$ 是单位下三角（稠密时），$B$ 是<strong>块对角</strong>矩阵——块只有 1×1 和 2×2 两种：1×1 块是正标量；每个 2×2 块恰好含一正一负两个特征值（2×2 块的特征值解一元二次方程 $\lambda^2 - (a+d)\lambda + (ad - bc) = 0$ 就能解析求出，很好算）。修正方法：把每个 2×2 块的<strong>负特征值改成一个小的正量 $\epsilon$</strong>（换成与原块最接近的正定矩阵）——得到正定的 $B_{\mathrm{TL}}$，于是 $L B_{\mathrm{TL}} L^\mathsf{T}$ 正定，解 $L B_{\mathrm{TL}} L^\mathsf{T} d = -\nabla f$ 就得到稳定的修正牛顿方向。</p>
+<p>补充：若 Hessian 是<strong>稀疏</strong>的（非零元素很少），用稀疏版的 $LL^\mathsf{T}$、$LDL^\mathsf{T}$ 或稀疏版 Bunch-Kaufman，能大幅减少内存占用与计算时间。</p>
+<p>三点都做好，这个 practical Newton method 就效率较高、适用性很广。</p>
+</section>
+
+<section id="sec8">
+<div class="sec-head"><span class="sec-num">08</span><h2>收敛速率 vs 每步代价</h2></div>
+<p>评价一个数值迭代算法，需要<strong>三个甚至更多维度</strong>：收敛速率、每步计算代价（computation cost）、稳健性。典型权衡：牛顿法 7-8 次迭代收敛，但每次迭代要等 10 秒；拟牛顿或低阶算法可能要迭代 1000 次，但每次只要几毫秒——<strong>总时间 = 迭代次数 × 每步代价</strong>，两个乘子都要看。所以不能只说"牛顿法快"，要 case by case 结合问题的规模与结构判断（这门课后面每一讲都会回到这个评价框架）。</p>
+</section>
+
+<section id="sec9">
+<div class="sec-head"><span class="sec-num">09</span><h2>课后作业：实现带 Armijo 的最速下降（Rosenbrock）</h2></div>
+<figure class="p-img"><img src="assets/l1p78.png" alt="课件：作业" loading="lazy"><figcaption>课件 p78：第一章作业——实现 line search 最速梯度下降并在 Rosenbrock 上验证。</figcaption></figure>
+<p>第一次课的作业不难：用 C++（或其他语言）实现一个带 line search 的最速梯度下降：</p>
+<div class="pt-list">
+<li>line search 满足 <strong>Armijo condition</strong>；用 backtracking：步长从 $1$ 起步，不满足就二分（$0.5, 0.25, \dots$）直到满足，再更新迭代</li>
+<li>停机：梯度范数 $< 10^{-3}$ 或 $< 10^{-5}$——认为收敛到最优解</li>
+<li>测试用例：<strong>Rosenbrock 函数</strong>——非凸、可导、<strong>平方和形式</strong>。变量 100 维时是 50 项平方和：奇数维与自己平方的距离和 + 偶数维与前面相差的平方乘系数。易验证<strong>全 1 向量</strong>时函数值为 0（全局最优）——用它检验程序是否收敛到正确的解</li>
+<li>作业的深层目的：第二讲的所有拟牛顿求解器，都是从这个最速下降的<strong>程序架构</strong>改出来的。把这次作业的程序架构搭好，后面的 BFGS 等方法可以直接在示例程序上继续改</li>
+</div>
+</section>
+
+<div class="summary-grid">
+<div class="sum-card"><h3>本页要点</h3><p>最速下降 = 负梯度 × 步长；步长三策略（常数 / 1/k 递减 / line search），常数步长的两难；Armijo 充分下降条件 + backtracking 二分；两大缺陷（锯齿、病态条件数）；牛顿法 = minimize 二次代理模型，二次函数一步收敛；非凸三大问题（负曲率 / 奇异 / 不定时上升方向）；修正阻尼牛顿 = εI 修正 + Cholesky（半正定情形）或 Bunch-Kaufman 分解 + 特征值修正（不定情形），解方程组不求逆；评价算法看收敛速率 × 每步代价。</p></div>
+<div class="sum-card"><h3>下一页</h3><p>第 4 页 · 拟牛顿法家族——BFGS / L-BFGS：不用 Hessian 也能拿到曲率。</p></div>
+<div class="sum-card"><h3>贯穿线索</h3><p>本页的 Armijo + backtracking 会原样出现在第 4 页每个拟牛顿算法里；"解方程组不求逆"的工程习惯贯穿全课。</p></div>
+</div>
+
+<div class="chapter-nav">
+<a href="../02-convexity/index.html"><div class="cn-label">← 上一页</div><div class="cn-title">第 2 页 · 函数高阶信息与凸性判定</div></a>
+<a href="../04-quasinewton/index.html"><div class="cn-label">下一页 →</div><div class="cn-title">第 4 页 · 拟牛顿法家族</div></a>
+</div>
+
+</main>
+
+<footer>
+  <div class="container sources">
+    <h2>资料来源</h2>
+    <ol>
+      <li>
+        <span class="src-title">第一章/字幕/10.UnconstrainedOptimizationforNonconvexFunctions、11.ModifiedDamped（转写整理）；课件《L1-Numerical Optimization in Robotics》p52-79。</span>
+        <span class="src-url">本地课件资料（路径不公开）</span>
+      </li>
+    </ol>
+  </div>
+</footer>
+
+<script src="../../../_shared/site.js"></script>
+<script src="assets/opt3-compare.js?v=1"></script>
+</body>
+</html>

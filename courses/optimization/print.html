@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>机器人中的数值优化 · EI75 · 打印版 · 智行学园</title>
+<link rel="stylesheet" href="../../_shared/style.css">
+<link rel="icon" href="data:,">
+<style>
+  figure.p-img { margin:16px 0; max-width:880px; page-break-inside: avoid; }
+  figure.p-img img { width:100%; border:1px solid var(--rule); border-radius:8px; background:#fff; }
+  figure.p-img figcaption { font-size:0.85rem; color:var(--muted); margin-top:8px; line-height:1.6; }
+  pre.code { background:var(--bg2); border:1px solid var(--rule); border-radius:8px; padding:12px 16px; font-size:0.85rem; line-height:1.7; overflow-x:auto; }
+  pre.code code { font-family: ui-monospace, monospace; color:var(--fg); }
+
+@media print {
+  .crumb, .side-toc, .chapter-nav, .demo-bar, nav.toc { display: none !important; }
+  .formula-box { page-break-inside: avoid; }
+  img { max-width: 100% !important; }
+  h2, h3 { page-break-after: avoid; }
+}
+</style>
+</head>
+<body class="has-math">
+<header class="hero"><div class="container"><div class="kicker">01 · 机器人中的数值优化</div><h1>导论与凸集</h1><p class="sub">数学优化的骨架 · 两大默认假设 · 机器人应用四连 · 凸集与凸包 · 锥与半正定锥 —— EI75 第 1 讲（Introduction + Convex Sets）</p><div class="badges"><span class="badge">汪哲培 主讲</span><span class="badge">2 视频 · 45min</span><span class="badge">课件 p3-21</span></div></div></header>
+<main class="container has-math"><section>
+
+
+
+<section id="sec1">
+<div class="sec-head"><span class="sec-num">01</span><h2>课程导论：为谁而开，讲什么</h2></div>
+<p>这门课的主讲汪哲培博士期间做通用机器人的自主导航与运动规划。课程的定位很明确：<strong>给机器人方向有优化问题求解需求、但不知道怎么下手的学员</strong>，让大家对一般的凸的、非凸的、光滑的、非光滑的、有约束的、无约束的问题，以及一类有特殊结构的凸问题，都能快速上手、有效求解。</p>
+<p>全课五次课的知识脉络（本课程对应整理为 8 页）：</p>
+<div class="table-wrap"><table>
+<tr><th>讲次</th><th>主题</th><th>解决的问题</th></tr>
+<tr><td>L1（本页 + 第 2 页）</td><td>基础知识：凸性 + 无约束优化入门</td><td>最速下降、阻尼牛顿法；为什么要懂凸性</td></tr>
+<tr><td>L2</td><td>无约束优化进阶</td><td>拟牛顿 / BFGS / L-BFGS 家族、非光滑处理、共轭梯度；应用：平滑路径生成</td></tr>
+<tr><td>L3</td><td>约束优化</td><td>LP / QP 分类与低维高效算法、序列无约束化、KKT / PHR</td></tr>
+<tr><td>L4</td><td>约束优化的机器人应用</td><td>控制分配、碰撞距离、NMPC；锥扩展与时间最优路径参数化</td></tr>
+<tr><td>L5</td><td>进阶专题</td><td>平滑技术、伴随敏感性分析、线性求解器、优化软件生态</td></tr>
+</table></div>
+<p>课程特点：讲师会给大量<strong>形象化的图</strong>，对着图讲性质与知识点——本页的可视化动图延续这一风格。</p>
+<h3>四本参考书（Reading List）</h3>
+<figure class="p-img"><img src="./01-foundations/assets/l1p3.png" alt="课件：参考书清单" loading="lazy"><figcaption>课件 p3：四本 reading list。第一本对中文读者最友好，第二本看数值实现，第三本看理论，第四本看锥优化。</figcaption></figure>
+<ol class="pt-list">
+<li><span><strong>《凸优化：算法与理论》</strong>（文再文团队，中文）：对国内学员最友好的入门书，收录很多较新的算法理论与具体流程</span></li>
+<li><span><strong>Nocedal &amp; Wright《Numerical Optimization》</strong>：理论全面之外，特别关注<strong>数值实现</strong>——程序里用的是有限精度浮点数，会引发一系列稳健性问题；这本书教你如何规避浮点误差带来的数值问题，工程实践价值最高</span></li>
+<li><span><strong>Convex Optimization 理论巨著</strong>：从光滑到非光滑到结构优化，理论知识点覆盖最全，思路清晰，适合对理论有兴趣的读者</span></li>
+<li><span><strong>锥优化（Conic Programming）专著</strong>：对锥规划及多项式时间复杂度的内点算法有透彻分析</span></li>
+</div>
+<p>讲师强调：四本书不是互相独立的，是一份互相补充的 reading list，可重点看前三本。</p>
+</section>
+
+<section id="sec2">
+<div class="sec-head"><span class="sec-num">02</span><h2>数学优化的骨架与两大默认假设</h2></div>
+<h3>优化问题的五要素</h3>
+<figure class="p-img"><img src="./01-foundations/assets/l1p4.png" alt="课件：数学优化定义" loading="lazy"><figcaption>课件 p4：数学优化问题的标准形式——优化变量 $x$、目标函数 $f$、不等式约束 $g$、等式约束 $h$、最优解 $x^\star$。</figcaption></figure>
+<p>一个数学优化问题（mathematical optimization，与 mathematical programming 等价）由五部分组成：</p>
+<div class="pt-list">
+<li>$x \in \mathbb{R}^n$：<strong>优化变量</strong>（optimization variables）</li>
+<li>$f_0(x)$：<strong>目标函数</strong>——为每个 $x$ 赋一个"越小越好"的值</li>
+<li>$f_i(x) \le 0$：<strong>不等式约束</strong>——比如 $g(x) = (x_1-1)^2 + x_2^2 - 1 \le 0$ 描述一个以 $(1,0)$ 为圆心的圆形区域，我们只在圆内找 $f$ 的最小值，圆外不感兴趣</li>
+<li>$h_i(x) = 0$：<strong>等式约束</strong>——比如三维空间里的球面 $x_1^2+x_2^2+x_3^2-1=0$，$x$ 要在曲面上"滑动"；两个等式（再加一个平面方程）的交就是一条曲线，感兴趣的区域进一步收窄</li>
+<li>$x^\star$：<strong>最优解</strong>——在所有满足约束的 <strong>feasible solution（可行解）</strong>中，具有最低 $f$ 值的那一个（或某一些）</li>
+</div>
+<p>关于最优解的三层意思：最优解一定属于一个<strong>解集</strong>（碗状函数底部一段平坦时，$x^\star$ 从 1 到 2 的区间都是最优解，集合内 $f$ 全相等）；最优解可能<strong>不存在</strong>（两个圆约束隔得太远没有交集，可行域为空，自然无解）。</p>
+<h3>两大默认假设（贯穿全课）</h3>
+<p>这门课对目标函数有两个<strong>默认假设</strong>，不满足它们的函数算法无法处理：</p>
+<div class="pt-list">
+<li><span><strong>Lower bounded（下有界）</strong>：若 $f(x)$ 在某点附近趋于 $-\infty$（取极值点无法被浮点数表示），算法无能为力——所以要求存在 $\alpha$ 使 $f(x) \ge \alpha$ 对所有 $x$ 成立（$\alpha$ 可以是 $-10^{5}$、$-10^{6}$ 都行）</span></li>
+<li><span><strong>Bounded sub-level sets（水平集有界）</strong>：若 $f(x) \gt 0$ 处处成立但 $x \to \infty$ 时 $f \to 0$——最优值"在无穷远处"，同样无法处理。所以要求 $\{x : f(x) \le \beta\}$ 这个水平集（sub-level set）是有界的</span></li>
+</div>
+<p>第三个限定：<strong>连续优化</strong>。$f, g, h$ 都必须连续（可以非光滑，但不能间断）——很多优化问题可表为离散变量的决策问题，本课不处理离散情形。</p>
+<p>对<strong>有约束优化</strong>，统一技巧：定义 <strong>essential objective function</strong> $\tilde f$——满足约束时 $\tilde f(x) = f(x)$，不满足约束时 $\tilde f(x) = +\infty$。于是约束优化对 $\tilde f$ 同样只要求"下有界 + 水平集有界"两条，最最基本的假设被统一了。</p>
+</section>
+
+<section id="sec3">
+<div class="sec-head"><span class="sec-num">03</span><h2>机器人中的应用四连</h2></div>
+<figure class="p-img"><img src="./01-foundations/assets/l1p6.png" alt="课件：机器人应用" loading="lazy"><figcaption>课件 p6：机器人学四大应用对应的四类优化问题——从最一般的 NLP 到结构最特殊的 SOCP。</figcaption></figure>
+<div class="table-wrap"><table>
+<tr><th>应用</th><th>优化类型</th><th>说明</th></tr>
+<tr><td>SLAM（平滑与建图）</td><td><strong>非线性最小二乘 NLS</strong></td><td>恢复整条未知轨迹 = 关于优化变量的<strong>非线性函数的平方和</strong>，加边界约束——第 7 页会回到这个形式</td></tr>
+<tr><td>轨迹规划 / 运动规划</td><td><strong>非线性规划 NLP</strong></td><td>$f, g, h$ 都非线性时最一般的问题：优化火箭/无人车的状态轨迹，让它尽量光滑、推力不超限、满足安全约束</td></tr>
+<tr><td>点云配准</td><td><strong>半定规划 SDP</strong></td><td>找最优旋转 $R$ + 平移 $t$（变量在 $SE(3)$ 群上）。利用 $R, t$ 的特殊性质，<strong>牺牲一点精度</strong>把问题弛豫成 SDP——凸问题求出的解与非凸原问题全局最优解之间的 gap 很小。很多非凸问题都能这样通过凸弛豫高效求解</td></tr>
+<tr><td>时间最优路径参数化 TOPP</td><td><strong>二阶锥规划 SOCP</strong></td><td>给定连续可导路径 $a \to b$（必须严格沿路径走），在满足电机/发动机力矩限制前提下最快走完——"有了路径（形状），怎么分配时间"。可变为 SOCP，约束结构特殊的一类凸问题</td></tr>
+</table></div>
+<p>这四个应用贯穿全课：L2 的应用是平滑路径生成（NLS 视角），L4 的应用覆盖控制分配 / 碰撞距离 / NMPC，TOPP 在 L4 末尾作为锥规划的压轴案例。</p>
+<p>另一个重要观点：研究<strong>非凸优化也必须研究凸性</strong>——非凸函数在局部最优解附近往往是局部凸的（两点连线在函数上方），可以用凸函数近似来让算法收敛得更快更稳。凸性是不可避免的基础。</p>
+<figure class="p-img"><img src="./01-foundations/assets/l1p8.png" alt="课件：课程脉络" loading="lazy"><figcaption>课件 p8：L3/L4 约束优化的内容脉络——优化算法不是一把通用钥匙，要 case by case 挑选。</figcaption></figure>
+</section>
+
+<section id="sec4">
+<div class="sec-head"><span class="sec-num">04</span><h2>凸集：定义、凸组合与凸包</h2></div>
+<figure class="p-img"><img src="./01-foundations/assets/l1p12.png" alt="课件：凸集定义" loading="lazy"><figcaption>课件 p12：凸集定义——任意两点连线上的每一点都属于集合。</figcaption></figure>
+<p><strong>凸集定义</strong>：集合 $C$ 是凸的，当且仅当对任意 $x_1, x_2 \in C$ 与任意 $\theta \in [0,1]$，都有 $\theta x_1 + (1-\theta) x_2 \in C$——两点连线<strong>线段上的每一点</strong>都属于集合。</p>
+<p><strong>凸组合（convex combination）</strong>：推广到多个点——取 $x_1, \dots, x_k$，权重 $\theta_i \ge 0$ 且 $\sum_i \theta_i = 1$，则 $y = \sum_i \theta_i x_i$ 是它们的凸组合。</p>
+<p><strong>凸包（convex hull）</strong>：集合内<strong>所有点的凸组合</strong>构成的集合——直观理解是"找最小的凸集把原集合包裹起来"。凸集的凸包就是它自身；非凸集的凸包与原集合有 gap（凸包一定包含集合本身、是凸的、且面积/体积最小）。这个概念在图优化、计算几何里都很重要。</p>
+<p><strong>重心坐标（barycentric coordinates）</strong>：若 $y$ 可写成凸集"顶点" $x_1, \dots, x_5$ 的凸组合，则 $\theta$ 称为 $y$ 关于这些顶点的重心坐标；若加入不在边界上的冗余点 $x_6$，对应权重称为<strong>广义重心坐标</strong>。</p>
+<figure class="p-img"><img src="./01-foundations/assets/l1p13.png" alt="课件：是否凸判定" loading="lazy"><figcaption>课件 p13：一连串"是否凸？"判定练习——用定义（两点连线是否留在集合内）逐个检验。</figcaption></figure>
+<figure class="p-img"><img src="./01-foundations/assets/demo-shots/opt1.png" alt="动图 opt1" loading="lazy"><figcaption>动图 opt1（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+</section>
+
+<section id="sec5">
+<div class="sec-head"><span class="sec-num">05</span><h2>常见凸几何速判</h2></div>
+<figure class="p-img"><img src="./01-foundations/assets/l1p15.png" alt="课件：常见凸几何" loading="lazy"><figcaption>课件 p15：hyperplane / halfspace / sphere vs ball / polyhedron 等常见集合的凸性判定。</figcaption></figure>
+<div class="table-wrap"><table>
+<tr><th>集合</th><th>形式</th><th>凸？</th><th>要点</th></tr>
+<tr><td>超平面 hyperplane</td><td>$\{x : a^\mathsf{T}x = b\}$</td><td>✓</td><td>验证：$x, y$ 满足等式，则凸组合 $\theta x + (1-\theta)y$ 代入 $a^\mathsf{T}(\cdot)$ 仍等于 $b$（两项分别乘 $\theta$ 与 $1-\theta$ 相加）。二维里就是一条直线；两个等式的交是一条直线，一个等式就是一个超平面</td></tr>
+<tr><td>半空间 halfspace</td><td>$\{x : a^\mathsf{T}x \le b\}$</td><td>✓</td><td>把等号改成不等号，朝向 $a$、连同上方所有区域都是集合的一部分</td></tr>
+<tr><td>球面 sphere</td><td>$\{x : \|x - x_c\| = r\}$</td><td>✗</td><td>二维的 sphere 是一个<strong>环</strong>——环上两点的连线落在环内（球内），不在环上</td></tr>
+<tr><td>球 ball</td><td>$\{x : \|x - x_c\| \le r\}$</td><td>✓</td><td>把内部也算上（$=$ 改 $\le$），任意两点连线必在球内——同一个几何，等号与否决定了凸性</td></tr>
+<tr><td>多面体 polyhedron / polytope</td><td>多个 halfspace 的交集</td><td>✓</td><td>凸集的交集保凸（见第 7 节），所以 halfspace 的交集必凸；有界时称 polytope（多面体）</td></tr>
+</table></div>
+</section>
+
+<section id="sec6">
+<div class="sec-head"><span class="sec-num">06</span><h2>锥与半正定锥</h2></div>
+<figure class="p-img"><img src="./01-foundations/assets/l1p16.png" alt="课件：锥" loading="lazy"><figcaption>课件 p16：锥的定义（对非负缩放封闭）与二阶锥（冰激凌锥）——注意锥不一定凸。</figcaption></figure>
+<p><strong>锥（cone）</strong>：集合 $C$ 对任意 $x \in C$ 与非负系数 $\lambda \ge 0$，都有 $\lambda x \in C$——对<strong>非负缩放封闭</strong>。注意：锥一般<strong>不一定凸</strong>。</p>
+<p><strong>二阶锥（second-order cone）</strong>：$\{(x, t) : \|x\| \le t\}$。用 $t$ 处的切片看：$t=0$ 时切片是一个点，随 $t$ 增大切片的圆越来越大——从上往下看就是一个<strong>冰激凌桶底部</strong>的形状，因此也叫 ice-cream cone 或 <strong>Lorentz cone</strong>。二阶锥是凸的（两点连线可自行按定义验证）。</p>
+<p><strong>反例：非凸的锥</strong>——如果每个切片都是"豆粒形状"且随 $t$ 等比例放大，它仍然满足"非负缩放封闭"（是锥），但两点连线会穿出集合——<strong>是锥但不是凸集</strong>。</p>
+<h3>半正定锥（PSD cone）</h3>
+<figure class="p-img"><img src="./01-foundations/assets/l1p17.png" alt="课件：半正定锥" loading="lazy"><figcaption>课件 p17：半正定锥的定义、凸性推导与二阶矩阵情形的可视化。</figcaption></figure>
+<p><strong>半正定锥</strong>：所有对称半正定矩阵构成的集合——$A$ 对称，且对所有向量 $x$ 都有 $x^\mathsf{T} A x \ge 0$；若等号只在 $x = 0$ 成立则 $A$ 正定（positive definite），若存在 $x \ne 0$ 使等号成立则 $A$ 半正定（semi-definite）。</p>
+<p>凸性验证（两条）：① 封闭性——$x^\mathsf{T}(\lambda A)x = \lambda \, x^\mathsf{T} A x \ge 0$，线性所以正系数不改变符号，$\lambda A$ 仍在锥内（是锥）；② 凸性——若 $A, B$ 都半正定，则 $x^\mathsf{T}(\theta A + (1-\theta) B)x = \theta \, x^\mathsf{T} A x + (1-\theta)\, x^\mathsf{T} B x \ge 0$，且对称性显然保持——所以半正定锥是凸集。</p>
+<p>可视化：二阶对称矩阵 $\begin{pmatrix} a & b \\ b & c\end{pmatrix}$ 只有三个自由元素，可画在三维空间里；更高维的半正定锥没有一般性的形象展示，都以后者示意。</p>
+<p>另一个理解角度（第 7 节的伏笔）：固定 $x$，$a^\mathsf{T} x x^\mathsf{T} a \le b$ 关于对称矩阵的自由元素是<strong>线性不等式</strong>——即一个 halfspace。半正定锥相当于对<strong>所有</strong> $x \in \mathbb{R}^n$ 做 halfspace 的交集——因此凸（无限交集保凸需谨慎讨论，但可从这个观点理解 PSD 锥的凸性来源）。</p>
+</section>
+
+<section id="sec7">
+<div class="sec-head"><span class="sec-num">07</span><h2>保凸操作与不保凸操作</h2></div>
+<figure class="p-img"><img src="./01-foundations/assets/l1p18.png" alt="课件：保凸操作" loading="lazy"><figcaption>课件 p18：交集保凸——很多已有几何的凸性都可以从这里推出。</figcaption></figure>
+<div class="table-wrap"><table>
+<tr><th>操作</th><th>保凸？</th><th>要点</th></tr>
+<tr><td>交集 $A \cap B$</td><td>✓</td><td>两个凸集的交集必凸。<strong>推论机器</strong>：多面体 = 多个 halfspace 的交集 → 凸；PSD 锥 = 无数个 halfspace 的交集 → 凸</td></tr>
+<tr><td>集合和（Minkowski 和）$A + B$</td><td>✓</td><td>$A$ 中元素与 $B$ 中元素两两相加构成的新集合；凸 + 凸 = 凸（用定义验证连线即可）</td></tr>
+<tr><td>笛卡尔积 $A \times B$</td><td>✓</td><td>把两个集合并成更高维的几何——如圆盘 × 线段 = 圆柱，凸 × 凸 = 凸</td></tr>
+<tr><td>并集 $A \cup B$</td><td>✗</td><td>两个球的并集里，分别取 $A$ 与 $B$ 中的点，连线明显穿出集合——<strong>并集不保凸</strong></td></tr>
+</table></div>
+<p>这些保凸操作是后面识别"问题能不能变凸"的基本工具：把目标问题的可行域拆解成已知凸几何（halfspace、ball、锥、PSD）的交、和、积，凸性便一路传递下来。</p>
+</section>
+
+<div class="summary-grid">
+<div class="sum-card"><h3>本页要点</h3><p>数学优化五要素；两大默认假设（下有界 + 水平集有界）与 essential objective 的统一技巧；机器人应用四连（NLS / NLP / SDP / SOCP）；凸集 = 线段留在集合内；凸包是最小包裹凸集；锥对非负缩放封闭但不必凸；PSD 锥凸性两条验证；交集 / Minkowski 和 / 笛卡尔积保凸，并集不保凸。</p></div>
+<div class="sum-card"><h3>下一页</h3><p>第 2 页 · 函数高阶信息与凸性判定——从凸集走进凸函数：梯度 / Hessian / 一致凸性，非凸函数的局部凸性。</p></div>
+<div class="sum-card"><h3>贯穿线索</h3><p>本页的 SOCP / PSD 锥将在第 7 页（锥扩展与时间最优路径参数化）正式出场——凸集的语言是这门课一切后续内容的地基。</p></div>
+</div>
+
+
+</section></main>
+<header class="hero"><div class="container"><div class="kicker">02 · 机器人中的数值优化</div><h1>函数高阶信息与凸性判定</h1><p class="sub">梯度 / Hessian / Jacobian · 矩阵求导 · Jensen 不等式 · epigraph · 强凸性 · Lipschitz 常数与条件数 · 次微分 —— EI75 第 1 讲后半（High-Order Info + Convex Function Property）</p><div class="badges"><span class="badge">汪哲培 主讲</span><span class="badge">2 视频 · 51min</span><span class="badge">课件 p22-51</span></div></div></header>
+<main class="container has-math"><section>
+
+
+
+<section id="sec1">
+<div class="sec-head"><span class="sec-num">01</span><h2>为什么要高阶信息</h2></div>
+<p>讲完凸集，本节讲函数的高阶信息。目的很直接：<strong>利用函数的导数与二阶导，让优化算法收敛得更快</strong>。当然也存在不使用一阶、二阶导的算法（zeroth-order / derivative-free optimization），但一个<strong>有效的</strong>优化算法，必定以某种程度利用了函数趋势的信息或高阶导信息。这些内容大家在微积分里学过，这里回顾是为了统一记号——多维函数的梯度、Hessian、高阶导都需要向量和矩阵表示，避免以后在求导和看不等式时对定义混乱。</p>
+</section>
+
+<section id="sec2">
+<div class="sec-head"><span class="sec-num">02</span><h2>梯度 / Hessian / Jacobian 三件套</h2></div>
+<figure class="p-img"><img src="./02-convexity/assets/l1p23.png" alt="课件：梯度与Hessian" loading="lazy"><figcaption>课件 p23：多维标量函数的梯度（向量）与 Hessian（矩阵）定义。</figcaption></figure>
+<h3>梯度 ∇f</h3>
+<p>$f: \mathbb{R}^n \to \mathbb{R}$ 是多对一的标量函数，其梯度就是把 $f$ 对 $x_1, \dots, x_n$ 的偏导排成一个向量。直观理解：梯度方向是<strong>该点函数上升最快的方向</strong>（当前局部信息意义上），且梯度向量<strong>一定与等高线垂直</strong>。梯度场把标量函数变成了 $\mathbb{R}^n \to \mathbb{R}^n$ 的向量场，一定程度上反映函数值增减的趋势信息。</p>
+<h3>Hessian</h3>
+<p>二阶导矩阵——把梯度的每个元素再对每个自变量求一次导。若函数光滑，则 Hessian <strong>一定对称</strong>（先对第 3 个元素求导再对第 1 个，与反过来求的值一样——前提是 smooth）。</p>
+<h3>Jacobian——与 Hessian 最易混淆的概念</h3>
+<figure class="p-img"><img src="./02-convexity/assets/l1p26.png" alt="课件：Jacobian" loading="lazy"><figcaption>课件 p26：Jacobian 的定义——向量值函数的导数矩阵。</figcaption></figure>
+<p>Jacobian 处理的是<strong>多对多</strong>的映射 $g: \mathbb{R}^n \to \mathbb{R}^m$（向量到向量）：把 $g$ 拆成 $m$ 个标量函数，每个标量函数的梯度排成一行，组成 $m \times n$ 的 Jacobian 矩阵。</p>
+<p>Hessian 与 Jacobian 的关系一句话：<strong>Hessian 就是梯度这个向量场的 Jacobian</strong>。把 $\nabla f$ 看作 $g$ 本身，代入 Jacobian 定义，得到的矩阵与 $f$ 的 Hessian 一模一样。</p>
+<h3>Taylor 展开（一阶 + 二阶近似）</h3>
+<p>光滑函数在任意 $x$ 处以增量形式展开：</p>
+$$f(x + \Delta x) = f(x) + \nabla f(x)^\mathsf{T} \Delta x + \tfrac{1}{2} \Delta x^\mathsf{T} \nabla^2 f(x) \Delta x + o(\|\Delta x\|^3)$$
+<p>一次项（梯度）+ 二次项（Hessian）加起来就是函数的<strong>二次模型</strong>——在 $x$ 附近它能很好地逼近函数本身；离开局部，近似就失效了。</p>
+</section>
+
+<section id="sec3">
+<div class="sec-head"><span class="sec-num">03</span><h2>向量与矩阵求导速览</h2></div>
+<figure class="p-img"><img src="./02-convexity/assets/l1p29.png" alt="课件：求导例子" loading="lazy"><figcaption>课件 p29：逐元素求导与公式求导两个例子——二次型与 trace 的导数。</figcaption></figure>
+<p>优化里自变量和因变量可以是标量、向量或矩阵，对应导数的结构也不同。用得最多的是<strong>向量到向量</strong>的形式：$y \in \mathbb{R}^m$、$x \in \mathbb{R}^n$，则 $\partial y / \partial x$ 是 $m \times n$ 矩阵，每个元素是 $y_i$ 对 $x_j$ 的偏导（链式法则可写出）。两个必会例子：</p>
+<div class="pt-list">
+<li><span><strong>二次型</strong>：$f(x) = \tfrac{1}{2}x^\mathsf{T} A x + b^\mathsf{T} x$。逐元素求导：累加式中 $x_i$ 带着系数 $a_{ij}$ 与 $a_{ji}$，加上 $b_i$——$A$ 对称时整理得 $\nabla f = Ax + b$（最常见的求导过程）</span></li>
+<li><span><strong>trace</strong>：$f(X) = \operatorname{tr}(X) = \sum_i x_{ii}$，对对角元素求导为 1、非对角为 0 → $\partial \operatorname{tr}(X)/\partial X = I$。进一步用链式法则：$f(X) = \operatorname{tr}(AX)$，令 $H = AX$，则 $\partial f/\partial X = (\partial g/\partial H)(\partial H/\partial X) = I \cdot A^\mathsf{T} = A^\mathsf{T}$</span></li>
+<li><span><strong>$y = A^\mathsf{T} z$（行向量变量）</strong>：其梯度是一个行向量 $a^\mathsf{T}$</span></li>
+</div>
+<p>推荐工具：Wikipedia 的 <strong>Matrix calculus</strong> 页面——把常用运算列成表，随时查阅；另外现代<strong>自动微分</strong>工具可以直接算出具体表达式/代码的梯度，甚至不需要手动推导。</p>
+</section>
+
+<section id="sec4">
+<div class="sec-head"><span class="sec-num">04</span><h2>凸函数定义与 epigraph</h2></div>
+<figure class="p-img"><img src="./02-convexity/assets/l1p31.png" alt="课件：Jensen不等式" loading="lazy"><figcaption>课件 p31：Jensen 不等式——函数上两点连线（弦）始终在函数上方。</figcaption></figure>
+<p><strong>凸函数定义（Jensen 不等式）</strong>：函数上任意两点的连线（弦）始终在函数上方。公式：</p>
+$$f(\theta x + (1-\theta) y) \;\le\; \theta f(x) + (1-\theta) f(y), \quad \theta \in [0,1]$$
+<p>三分法：<strong>严格凸</strong>（strictly convex）——不等式处处取严格不等号（两点连线严格在函数上方）；<strong>一般凸</strong>——某些点上可以取等号（如二次函数与一次函数分片拼接的函数，某段弦与函数重合，就不严格凸）；把不等式反向（$\ge$）就是<strong>凹函数</strong>，同样分严格凹与一般凹。</p>
+<h3>epigraph（上方图）：用凸集语言刻画凸函数</h3>
+<figure class="p-img"><img src="./02-convexity/assets/l1p33.png" alt="课件：epigraph" loading="lazy"><figcaption>课件 p33：epigraph——函数上方所有点构成的集合；凸函数 ⇔ epigraph 是凸集。</figcaption></figure>
+<p>把函数图像向上方"加厚"一个维度：$\operatorname{epi} f = \{(x, y) : y \ge f(x)\}$——函数上方的区域。<strong>函数是凸的 ⇔ 它的 epigraph 是凸集</strong>：弦在函数上方 = 弦两端点属于 epigraph，凸集里两点的连线也在 epigraph 内部，正是 Jensen 不等式。这个刻画的好处：<strong>不借助函数本身，只借助凸集</strong>就能研究凸函数的性质——后面判断"操作是否保凸"时，既可以从函数本身推，也可以从 epigraph（凸集）推，两条路等价。</p>
+<p><strong>一个容易混淆的辨析</strong>：凸函数的 sub-level set（$\{x : f(x) \le \alpha\}$）必是凸集；但<strong>反过来不成立</strong>——有凸 sub-level set 的函数不一定是凸函数（存在弦掉到函数下方的反例；两个函数可以有相同的凸水平集，一个凸一个不凸——通过指数变换可以互相转换，且因为 $\exp$ 单调，最小值点相同）。同理 <strong>quasiconvex 的凸性不易保留</strong>：两个 quasiconvex 函数叠加可能产生两个 local minimum（左谷比右谷还低时连"局部最优=全局最优"都失去）——而凸函数的任意正系数加权和一定还是凸的。这就是我们更关心 convexity 而非 quasiconvexity 的原因。</p>
+</section>
+
+<section id="sec5">
+<div class="sec-head"><span class="sec-num">05</span><h2>为什么关心凸函数：三大利好与保凸操作</h2></div>
+<figure class="p-img"><img src="./02-convexity/assets/l1p34.png" alt="课件：为什么关心凸函数" loading="lazy"><figcaption>课件 p34-36：凸函数的三大性质——local minimum 即 global minimum、argmin 集为凸、凸性易被保留。</figcaption></figure>
+<h3>利好一：局部最优 = 全局最优</h3>
+<p>直观证明：假设 $x$ 是局部最优但不是全局最优，则存在更低的点 $y$。把 $x, y$ 连线——连线中必有一部分落在函数下方（违反 Jensen 不等式）。所以凸函数上任何局部最优一定是全局最优。<strong>这是凸优化最值钱的性质</strong>：优化算法只要收敛到局部极小，就拿到了全局解。</p>
+<h3>利好二：argmin 集合是凸集</h3>
+<p>最优解集不唯一时（一段平坦的底部），凸函数的最优解集一定是凸集——任意两个 global minimum 的连线上的点也全是 global minimum。反证：若连线上某点 $x_3$ 不是最优，它附近就有比它高的点——俯视图里连线上的点函数值比两端还高，再次违反 Jensen。</p>
+<h3>利好三：凸性容易被操作保留</h3>
+<figure class="p-img"><img src="./02-convexity/assets/l1p37.png" alt="课件：正加权和保凸" loading="lazy"><figcaption>课件 p37：正加权和保凸——范数的加权和、$\|x\|^2 + |x|$ 之和都是凸的。</figcaption></figure>
+<div class="table-wrap"><table>
+<tr><th>操作</th><th>结论</th><th>论证要点</th></tr>
+<tr><td>正加权和 $\sum_i w_i f_i$（$w_i \ge 0$）</td><td>✓ 保凸</td><td>$\|x\|^2$、$|x|$ 都凸，加权和必凸——残差平方和（NLS）就是无数个凸函数的和</td></tr>
+<tr><td>范数 $\|\cdot\|$</td><td>✓ 都是凸函数</td><td>范数必满足三角不等式 $\|a+b\| \le \|a\|+\|b\|$；代入 $\|\theta a + (1-\theta)b\| \le \theta\|a\|+(1-\theta)\|b\|$——正是 Jensen。1/2/∞ 范数、绝对值（=1 范数）全凸</td></tr>
+<tr><td>仿射复合 $f(Ax+b)$</td><td>✓ 保凸</td><td>变量代回 Jensen 不等式即证；也可从 epigraph 看：凸集在仿射变换下仍是凸集</td></tr>
+<tr><td>逐点最大 $\max_i f_i$</td><td>✓ 保凸</td><td>对每个 $f_i$ 写 Jensen，两边同时取 max：max 对整体 ≤ max 对部分再加权——正是 $g$ 的 Jensen。<strong>不光滑的凸函数常来自这里</strong>：绝对值 $=\max(x, -x)$、无穷范数 = 逐元素最大绝对值、最大特征值 $= \max_{\|v\|=1} v^\mathsf{T} A v$（固定 $v$ 时 $v^\mathsf{T}Av$ 凸）</td></tr>
+<tr><td>到凸集的距离 $\operatorname{dist}(x, C)$</td><td>✓ 保凸（$C$ 凸且闭）</td><td>$f(x) = \|x - z_x\|$，$z_x$ 是 $C$ 中离 $x$ 最近的点。用范数线性 + 三角不等式 + "C 凸所以 $\theta z_x + (1-\theta) z_y \in C$"三步推出 Jensen——注意 union 不保凸，所以这里必须具体分析</td></tr>
+<tr><td>偏最小化 $\min_y g(x, y)$</td><td>✓ 保凸（$g$ 联合凸）</td><td>设 $y_1, y_2$ 分别是 $x=a, b$ 处的最优 $y$，则 $g$ 在凸组合点的偏最小化 ≤ 在 $(y_1, y_2)$ 凸组合处的值——由 $g$ 的 Jensen 整理即得</td></tr>
+</table></div>
+</section>
+
+<section id="sec6">
+<div class="sec-head"><span class="sec-num">06</span><h2>可微凸函数的判据与二次函数形状</h2></div>
+<figure class="p-img"><img src="./02-convexity/assets/l1p41.png" alt="课件：切线下界" loading="lazy"><figcaption>课件 p41-42：可微凸函数永远躺在任意点切线的上方——一阶条件即最优性（仅对凸函数成立）。</figcaption></figure>
+<h3>一阶条件</h3>
+<p>可微凸函数在任意点 $x$ 满足 $f(y) \ge f(x) + \nabla f(x)^\mathsf{T}(y - x)$（切线是全局下界）。推论：若 $\nabla f(x) = 0$，则对一切 $y$ 都有 $f(y) \ge f(x)$——<strong>梯度为零的点一定是全局极小值</strong>。对比：非凸函数上梯度为零可能是极小、极大或鞍点；凸函数上它必然全局最优。所以只要优化算法能找到梯度为零的点，凸函数上就直接完成任务。</p>
+<h3>二阶条件</h3>
+<p>光滑函数是凸的 <strong>⇔ Hessian 半正定</strong>（对任意 $y$，$y^\mathsf{T} \nabla^2 f(x) y \ge 0$）。对一般非凸的光滑函数：<strong>局部极小点处的 Hessian 必半正定</strong>——非凸函数在局部极小附近总能找到局部凸性（拿凸函数近似），这就是第 1 页"研究非凸也必须研究凸性"的二阶版本。</p>
+<h3>二次函数形状四分类</h3>
+<figure class="p-img"><img src="./02-convexity/assets/l1p44.png" alt="课件：二次函数" loading="lazy"><figcaption>课件 p44：二次函数的形状由 Q 的定号性完全决定——正定/半正定/不定（鞍点）/负定。</figcaption></figure>
+<p>拿 $q(y) = \tfrac{1}{2} y^\mathsf{T} Q y$（$Q$ 为某点 Hessian）近似局部函数，$Q$ 的定号性决定一切：</p>
+<div class="table-wrap"><table>
+<tr><th>$Q$ 的性质</th><th>二次函数形状</th><th>含义</th></tr>
+<tr><td>正定（$x^\mathsf{T}Qx = 0 \Leftrightarrow x=0$）</td><td>严格凸的碗</td><td>全局/局部最小唯一</td></tr>
+<tr><td>半正定</td><td>凸但非严格（谷底平坦）</td><td>连线全是最小值——挑选困难；且水平集无界（$x \to \infty$ 函数值仍小），违反 bounded sublevel set 假设——<strong>实际做法：加正则项</strong> $\mu\|x\|^2$ 拉回来</td></tr>
+<tr><td>不定（如 $\operatorname{diag}(1, -1)$）</td><td>鞍点</td><td>鞍点很有用——很多无约束优化问题可以变成鞍点问题，用二阶导快速逼近鞍点</td></tr>
+<tr><td>负定 / 半负定</td><td>倒扣的碗</td><td>局部/全局极大值；同样可能违反水平集有界假设</td></tr>
+</table></div>
+</section>
+
+<section id="sec7">
+<div class="sec-head"><span class="sec-num">07</span><h2>强凸性、Lipschitz 常数与条件数</h2></div>
+<figure class="p-img"><img src="./02-convexity/assets/l1p45.png" alt="课件：强凸性" loading="lazy"><figcaption>课件 p45：强凸 = 函数躺在"切线 + 二次函数 $\frac{m}{2}\|y-x\|^2$"叠加的上方，$m \gt 0$。</figcaption></figure>
+<h3>强凸（strong convexity）——给"凸的程度"定量</h3>
+<p>一般凸函数只要求躺在切线上方；<strong>强凸</strong>要求更严：存在 $m \gt 0$（多小都行，但不能为零），使</p>
+$$f(y) \;\ge\; f(x) + \nabla f(x)^\mathsf{T}(y-x) + \tfrac{m}{2}\|y-x\|^2$$
+<p>即函数躺在"线性切线 + 二次函数"两件叠加的上方——曲率比这个二次函数更强的函数才是强凸。Hessian 存在时：对 Hessian 取特征值分解，<strong>最小特征值 $\gt 0$（严格正定）⇒ 强凸</strong>，可取 $m = \lambda_{\min}$。</p>
+<p>强凸的用途：在非凸优化里<strong>判别局部极小值的类别、决定优化算法的收敛速率</strong>——局部极小附近若 Hessian 严格正定（局部强凸），一般算法收敛更快；半正定的平坦谷底则收敛慢。分析不同算法在不同情形的局部收敛速率，正是通过引入一个替代的凸函数 $f$ 来做的。</p>
+<h3>Lipschitz 常数——从上界包住函数</h3>
+<p>若梯度满足 $\|\nabla f(x) - \nabla f(y)\| \le M \|x - y\|$（任意两点的梯度差不超过距离的 $M$ 倍），$M$ 称为 Lipschitz 常数。由它可推出二次<strong>上界</strong>：</p>
+$$f(y) \;\le\; f(x) + \nabla f(x)^\mathsf{T}(y-x) + \tfrac{M}{2}\|y-x\|^2$$
+<p>与强凸的下界配对：<strong>强凸给下界、Lipschitz 给上界，函数被两个二次函数夹在中间</strong>——凸的强度被定量刻画。特别地，在梯度为零的点：$0 \le f(y) - f(x^\star) \le \tfrac{M}{2}\|y - x^\star\|^2$。</p>
+<h3>条件数（condition number）——决定要不要用高阶信息</h3>
+<figure class="p-img"><img src="./02-convexity/assets/l1p47.png" alt="课件：条件数" loading="lazy"><figcaption>课件 p47：条件数的三种定义——光滑用 Hessian 奇异值比、可导用 $M/m$、不可微用等高线椭圆长短轴比。</figcaption></figure>
+<div class="table-wrap"><table>
+<tr><th>函数类型</th><th>条件数定义</th></tr>
+<tr><td>光滑（Hessian 存在）</td><td>Hessian 做 SVD，最大奇异值 / 最小奇异值</td></tr>
+<tr><td>可导但无 Hessian</td><td>梯度的 Lipschitz 常数 $M$ / 强凸常数 $m$</td></tr>
+<tr><td>一般不可微凸函数</td><td>局部极小附近等高线拟合椭圆的长轴 / 短轴</td></tr>
+</table></div>
+<p>条件数的作用：<strong>决定优化算法是否需要利用函数的曲率信息</strong>。条件数小的函数，简单算法也收敛很快；条件数大（等高线是又长又扁的椭圆）时，不利用曲率的算法无法快速收敛——后面分析算法收敛特性时它是最有用的指标之一。</p>
+<figure class="p-img"><img src="./02-convexity/assets/demo-shots/opt2.png" alt="动图 opt2" loading="lazy"><figcaption>动图 opt2（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+</section>
+
+<section id="sec8">
+<div class="sec-head"><span class="sec-num">08</span><h2>次微分：非光滑凸函数的优化</h2></div>
+<figure class="p-img"><img src="./02-convexity/assets/l1p48.png" alt="课件：次微分" loading="lazy"><figcaption>课件 p48-51：次微分定义、绝对值函数例子、二维分段函数的次梯度可视化。</figcaption></figure>
+<h3>次梯度的定义</h3>
+<p>不是所有凸函数都可微。对不可微点：可微处包络线就是切线；不可微点（左导数 $g_1$、右导数 $g_2$）的"切线"可以取两者之间的任意一条——<strong>次微分 $\partial f(x)$ 就是这些包络超平面斜率的集合</strong>，等价定义为<strong>方向导数的凸包</strong>（高维时是所有方向导数构成的凸集）。</p>
+<h3>最优性条件：$0 \in \partial f(x)$</h3>
+<p>可微凸函数的最优性条件是 $\nabla f = 0$；对不可微点则换成：<strong>零元素属于次梯度集合</strong>。例：$|x|$ 在 0 处左导 $-1$、右导 $+1$，凸包是 $[-1, 1]$——$0$ 属于其中，所以 0 是全局极小。二维分段函数同理：分片区域交汇点的次梯度是各区域梯度向量的凸包，包含零向量者即为全局最优。</p>
+<h3>关键警告：负次梯度不一定是下降方向！</h3>
+<p>光滑函数沿负梯度走必下降；<strong>非光滑函数沿"负的某个次梯度元素"走反而可能上升</strong>——取的次梯度元素贴着等高线切向时，负方向会往上爬。这是非光滑优化困难的根源。</p>
+<p><strong>解法</strong>：非光滑性通常来自 max、绝对值等分段光滑结构（知道自己在哪几个分段的边界上）。此时<strong>最速下降方向 = 次梯度集合中模长最小的元素的负方向</strong>——它可以通过解一个小 QP 解析求出。沿这个方向走，而不是沿着次梯度集合里的元素来回震荡。这个结论在知道非光滑点位置时可以把 steepest descent direction 显式求出来。</p>
+<h3>梯度单调性——牛顿法稳定性的基石</h3>
+<p>凸函数（不论可微与否）都有<strong>(次)梯度单调性</strong>：任意两点满足 $(x - y)^\mathsf{T}(\nabla f(x) - \nabla f(y)) \ge 0$。推导：把 $x$ 处与 $y$ 处的切线下界不等式相加，消去 $f(x) + f(y)$ 即得。对次梯度把梯度换成次梯度元素同样成立。后面讲牛顿法时，<strong>让算法更稳定正是靠这条性质</strong>——它是必不可少的一环。</p>
+</section>
+
+<div class="summary-grid">
+<div class="sum-card"><h3>本页要点</h3><p>Hessian = 梯度的 Jacobian；二次模型 = 一阶 + 二阶 Taylor；凸函数 ⇔ epigraph 凸 ⇔ Jensen；局部最优即全局最优、argmin 集凸、凸性易保留（加权和/仿射/逐点最大/距离/偏最小化/范数）；梯度零点即全局最优（凸函数独有）；Hessian 半正定 ⇔ 凸；强凸给下界、Lipschitz 给上界、条件数 = 两者之比；次微分 = 方向导数凸包，$0 \in \partial f$ 为最优性条件，负次梯度不一定下降（取模长最小元素的负方向才对）。</p></div>
+<div class="sum-card"><h3>下一页</h3><p>第 3 页 · 无约束优化入门——最速下降与阻尼牛顿法：非凸函数怎么迭着走。</p></div>
+<div class="sum-card"><h3>贯穿线索</h3><p>本页的强凸/Lipschitz/条件数三件套是第 3-4 页所有算法收敛分析的语言；梯度单调性在第 4 页牛顿法稳定性里兑现。</p></div>
+</div>
+
+
+</section></main>
+<header class="hero"><div class="container"><div class="kicker">03 · 机器人中的数值优化</div><h1>无约束优化入门：最速下降与修正阻尼牛顿</h1><p class="sub">迭代框架与步长策略 · Armijo 条件与 backtracking · 最速下降两大缺陷 · 牛顿法与二次模型 · 非凸三大问题 · Bunch-Kaufman 修正 —— EI75 第 1 讲压轴（Unconstrained for Nonconvex + Modified Damped Newton）</p><div class="badges"><span class="badge">汪哲培 主讲</span><span class="badge">2 视频 · 44min</span><span class="badge">课件 p52-79</span></div></div></header>
+<main class="container has-math"><section>
+
+
+
+<section id="sec1">
+<div class="sec-head"><span class="sec-num">01</span><h2>无约束优化与最速下降框架</h2></div>
+<figure class="p-img"><img src="./03-descent/assets/l1p54.png" alt="课件：迭代格式" loading="lazy"><figcaption>课件 p54：无约束优化定义与最速下降的迭代格式。</figcaption></figure>
+<p><strong>无约束优化</strong>：不存在不等式 / 等式约束，单纯 $\min_x f(x)$ 找最优解。最速下降（steepest gradient descent）利用<strong>一阶信息</strong>：在局部找一个让函数值下降最快的方向，沿它不断逼近局部极小。</p>
+$$x_{k+1} = x_k - \tau_k\, \nabla f(x_k)$$
+<p>两个要点：① 对有梯度的函数，最速下降方向 = <strong>负梯度方向</strong>；若函数不可导只有次梯度，则取次梯度集合中<strong>模长最小</strong>元素的负方向（第 2 页第 8 节的结论）。② $\tau_k$ 是步长，需要一个步长策略——这是下一节的主题。</p>
+<p>固定步长的收敛行为有个有趣性质：$x_k$ 越接近最优解，梯度越小，固定步长下每次更新的模长也越小——所以它<strong>会自然慢慢收敛</strong>。</p>
+</section>
+
+<section id="sec2">
+<div class="sec-head"><span class="sec-num">02</span><h2>步长策略：常数 / 递减 / line search</h2></div>
+<figure class="p-img"><img src="./03-descent/assets/l1p57.png" alt="课件：迭代过程" loading="lazy"><figcaption>课件 p57-60：迭代点列沿着负梯度搜索；步长决定收敛行为。</figcaption></figure>
+<p>把最速下降抽象成统一框架：$x_{k+1} = x_k + \tau_k \cdot d_k$（$d_k$ 搜索方向、$\tau_k$ 步长），三种步长策略：</p>
+<div class="pt-list">
+<li><span><strong>常数步长</strong>：$\tau = 0.1$、$0.01$ 或 $1.0$ 都行——简单但有两难（见下）</span></li>
+<li><span><strong>递减步长（diminishing step sizes）</strong>：第一次 $1/1$、第二次 $1/2$、第 $n$ 次 $1/n$——前期能走大步，后期精细收敛</span></li>
+<li><span><strong>Line search</strong>：沿搜索方向取多元函数的一个截面，找这条截面曲线的最低点作为步长——称为 <strong>exact line search</strong>（沿搜索方向使函数下降最多的步长）。但 exact line search 本身就是一个优化问题（要求一个 argmin），有好处也有坏处——能否弱化条件？不需要子优化、又能较快搜索的<strong>条件式步长</strong>称为 <strong>inexact line search</strong>（下节）</span></li>
+</div>
+<h3>常数步长的两难</h3>
+<figure class="p-img"><img src="./03-descent/assets/l1p66.png" alt="课件：步长两难" loading="lazy"><figcaption>课件 p59：常数步长的行为——步长大则震荡（非凸甚至发散），步长小则稳但慢。</figcaption></figure>
+<div class="pt-list">
+<li><span><strong>步长太大</strong>：在最优解附近不断震荡；函数非凸时甚至发散——不收敛到局部极小</span></li>
+<li><span><strong>步长太小</strong>：稳定，迭代充分次数后终会收敛——但需要调用太多次 $f$ 和 $\nabla f$。很多函数的梯度算起来很浪费时间，这是不经济的策略</span></li>
+<li><span><strong>"刚刚好"的步长</strong>：既要保证收敛、又只需几次调用——很难做到，因为常数步长依赖与问题相关的先验去选，<strong>不是一种智能的办法</strong></span></li>
+</div>
+</section>
+
+<section id="sec3">
+<div class="sec-head"><span class="sec-num">03</span><h2>Armijo 条件与 backtracking line search</h2></div>
+<figure class="p-img"><img src="./03-descent/assets/l1p61.png" alt="课件：Armijo条件" loading="lazy"><figcaption>课件 p61-65：Armijo 条件（充分下降条件）与 backtracking line search。</figcaption></figure>
+<p><strong>Armijo 条件</strong>（sufficient decrease condition，充分下降条件）：要求新点的函数值下降得"足够多"——不只比旧点低，还要按步长比例地低：</p>
+$$f(x_k + \tau d_k) \;\le\; f(x_k) + c_1\, \tau\, \nabla f(x_k)^\mathsf{T} d_k, \quad c_1 \in (0, 1)$$
+<p><strong>Backtracking line search</strong> 的执行非常简单：先把步长设为 $1$，检查 Armijo 条件成不成立；不成立就把步长<strong>不断二分</strong>（$1 \to 0.5 \to 0.25 \dots$）直到满足为止，然后按这个步长更新迭代。每次 line search 只需要<strong>函数值</strong>的信息——不需要梯度，更不需要 Hessian，运算很轻。</p>
+</section>
+
+<section id="sec4">
+<div class="sec-head"><span class="sec-num">04</span><h2>最速下降的两大缺陷</h2></div>
+<figure class="p-img"><img src="./03-descent/assets/l1p68.png" alt="课件：两大缺陷" loading="lazy"><figcaption>课件 p66/p68：梯度垂直于等高线导致的锯齿；病态条件数导致性能退化。</figcaption></figure>
+<div class="pt-list">
+<li><span><strong>梯度垂直于等高线 → 锯齿路径</strong>：每步都沿当前点的负梯度走，而梯度总与等高线垂直——相邻两步的方向近乎垂直，路径在山谷里来回弹跳（第 2 页条件数动图的"长椭圆场景"就是它的几何直观）</span></li>
+<li><span><strong>病态条件数（poor conditioning）→ 性能退化</strong>：等高线越扁（条件数越大），锯齿越严重、收敛越慢。想快，就得把<strong>曲率信息</strong>（二阶）利用起来——这正是牛顿法的动机</span></li>
+</div>
+<figure class="p-img"><img src="./03-descent/assets/demo-shots/opt3.png" alt="动图 opt3" loading="lazy"><figcaption>动图 opt3（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+</section>
+
+<section id="sec5">
+<div class="sec-head"><span class="sec-num">05</span><h2>牛顿法：用二次模型代理原函数</h2></div>
+<figure class="p-img"><img src="./03-descent/assets/l1p70.png" alt="课件：牛顿法思想" loading="lazy"><figcaption>课件 p70：在 $x_k$ 处做二阶泰勒展开，把二次模型的最低点作为下一步。</figcaption></figure>
+<p>牛顿法的思想：不仅用一阶信息，<strong>把一阶和二阶都利用起来</strong>。在 $x_k$ 处做二阶泰勒展开得到二次型——这个二次模型是一个<strong>代理函数（surrogate function）</strong>，凸的、容易被优化。每次迭代 minimize 这个代理二次模型，把它的最低点作为 $x_{k+1}$，再在新点做展开——循环往复。</p>
+<p>对二次模型求梯度零点（要求 Hessian 在 $x_k$ 处严格正定、可逆），得到更新公式：</p>
+$$x_{k+1} = x_k - \left(\nabla^2 f(x_k)\right)^{-1} \nabla f(x_k)$$
+<p>减去的部分称为<strong>牛顿步（Newton step）</strong>。在凸函数上的表现：二次模型等高线的最低点直接朝最小点更新，<strong>不像梯度法那样不断震荡</strong>。</p>
+<h3>重要性质：二次函数一步收敛</h3>
+<p>如果 $f$ 本身就是二次函数，它的泰勒展开就是它自己——minimize 展开等价于对二次函数本身求梯度零点。所以<strong>对严格正定的二次函数，牛顿步从任何起点一步收敛到精确解</strong>。这是牛顿法最重要的性质，也是它快的根源：函数越"像二次"，牛顿法越快。</p>
+<figure class="p-img"><img src="./03-descent/assets/l1p73.png" alt="课件：算例" loading="lazy"><figcaption>课件 p71-73：二维凸函数算例——解析写出梯度与 Hessian，验证正定后按牛顿步更新。</figcaption></figure>
+<p>算例：$f(x) = e^{x_1 + 3x_2 - 0.1} + e^{x_1 - 3x_2 - 0.1} + \cdots$ 型的二维凸函数——对 $x_1$、$x_2$ 分别求偏导得到解析梯度（$x_2$ 前有系数 3 与 $-3$，对应项要乘上）；再对每一项各求一次导得到解析 Hessian，验证它在初值处正定，套用牛顿步公式即可迭代。</p>
+</section>
+
+<section id="sec6">
+<div class="sec-head"><span class="sec-num">06</span><h2>非凸函数上牛顿法的三大问题</h2></div>
+<figure class="p-img"><img src="./03-descent/assets/l1p75.png" alt="课件：牛顿法缺陷" loading="lazy"><figcaption>课件 p75：实际中 Hessian 可能奇异且不定——原始牛顿法失效。</figcaption></figure>
+<div class="pt-list">
+<li><span><strong>负曲率</strong>：非凸函数的曲率不是正向的——二次模型不是严格正定的；很多非凸问题的 Hessian 甚至只是半正定（有奇异值为 0 的地方）</span></li>
+<li><span><strong>Hessian 奇异不可逆</strong>：半正定意味着不能对它求逆——牛顿迭代根本完不成。牛顿迭代需要 Hessian 可逆</span></li>
+<li><span><strong>不定 Hessian 的牛顿步可能是上升方向</strong>：只有 Hessian 正定时，其逆才正定，逆乘负梯度才能保证与负梯度的夹角小于 90°（保证下降）；Hessian 不定时，乘出来的"牛顿步"与负梯度夹角超过 90°——<strong>根本不能让函数保持单调下降</strong>。所以必须让牛顿步与最速下降方向的夹角小于 90°，不然 $f$ 不会一直下降</span></li>
+</div>
+</section>
+
+<section id="sec7">
+<div class="sec-head"><span class="sec-num">07</span><h2>修正阻尼牛顿法：完整工程流程</h2></div>
+<figure class="p-img"><img src="./03-descent/assets/l1p77.png" alt="课件：practical Newton" loading="lazy"><figcaption>课件 p76-77：practical Newton method——提高非凸函数上的稳健性与可适用性。</figcaption></figure>
+<p>修正阻尼牛顿法（modified damped Newton's method）的完整流程（适用非凸函数，前提 $f$ 连续、一阶/二阶导连续即 Hessian 连续）：</p>
+<div class="pt-list">
+<li><span><strong>停机条件</strong>：初始化 $x_0$，梯度模长小于 $10^{-5}$ 即停止——已差不多到局部最优点</span></li>
+<li><span><strong>算梯度与 Hessian，求修正的牛顿步</strong>：找一个<strong>严格正定</strong>的矩阵 $M$，使它与当前 Hessian 足够接近（$M$ 取 Hessian 时就退化为经典牛顿步）；解 $Md = -\nabla f$。这样既保证了正定（方向一定下降：$d$ 与负梯度夹角必小于 90°），又让更新足够接近真牛顿步、保持快</span></li>
+<li><span><strong>backtracking line search</strong>：找满足 Armijo 条件的步长，让函数下降更充分——line search 只算函数值，不碰梯度与 Hessian</span></li>
+<li><span><strong>不求逆，解线性方程组</strong>：不要真的把 $M$ 的逆求出来——直接解 $Md = -\nabla f$ 这个线性方程组，比求逆更高效。用成熟稳定的 linear solver（第 8 页会专门讲）</span></li>
+</div>
+<h3>情形一：凸但半正定（Hessian 奇异）——加 εI</h3>
+<p>凸函数 Hessian 必半正定。把 Hessian 加上一个足够小的单位阵扰动：$M = \nabla^2 f + \epsilon I$——存在 $x \ne 0$ 使 $x^\mathsf{T} H x = 0$ 时，加上 $x^\mathsf{T} \epsilon I x = \epsilon\|x\|^2$ 后永远不为零，$M$ 变成<strong>严格正定</strong>。$\epsilon$ 的取法：可以取 $\nabla f$ 无穷范数（梯度里绝对值最大的分量）乘一个较小系数（如 0.1）。<strong>关键约束：$\epsilon$ 必须随梯度趋零而趋零</strong>（可以除以十、除以一百，但必须保持这个形式）——这样才能保证整个算法的收敛性。求出的 $d$ 与真牛顿步足够近、与负梯度夹角小于 90°，沿它搜索必下降。$M$ 严格正定后用 <strong>Cholesky 分解</strong> $M = LL^\mathsf{T}$（对称严格正定 → 下三角 × 上三角，很快），快速解出 $d$。</p>
+<h3>情形二：非凸不定——Bunch-Kaufman 分解</h3>
+<p>Hessian 不定时，做 <strong>Bunch-Kaufman 分解</strong> $H = L B L^\mathsf{T}$：$L$ 是单位下三角（稠密时），$B$ 是<strong>块对角</strong>矩阵——块只有 1×1 和 2×2 两种：1×1 块是正标量；每个 2×2 块恰好含一正一负两个特征值（2×2 块的特征值解一元二次方程 $\lambda^2 - (a+d)\lambda + (ad - bc) = 0$ 就能解析求出，很好算）。修正方法：把每个 2×2 块的<strong>负特征值改成一个小的正量 $\epsilon$</strong>（换成与原块最接近的正定矩阵）——得到正定的 $B_{\mathrm{TL}}$，于是 $L B_{\mathrm{TL}} L^\mathsf{T}$ 正定，解 $L B_{\mathrm{TL}} L^\mathsf{T} d = -\nabla f$ 就得到稳定的修正牛顿方向。</p>
+<p>补充：若 Hessian 是<strong>稀疏</strong>的（非零元素很少），用稀疏版的 $LL^\mathsf{T}$、$LDL^\mathsf{T}$ 或稀疏版 Bunch-Kaufman，能大幅减少内存占用与计算时间。</p>
+<p>三点都做好，这个 practical Newton method 就效率较高、适用性很广。</p>
+</section>
+
+<section id="sec8">
+<div class="sec-head"><span class="sec-num">08</span><h2>收敛速率 vs 每步代价</h2></div>
+<p>评价一个数值迭代算法，需要<strong>三个甚至更多维度</strong>：收敛速率、每步计算代价（computation cost）、稳健性。典型权衡：牛顿法 7-8 次迭代收敛，但每次迭代要等 10 秒；拟牛顿或低阶算法可能要迭代 1000 次，但每次只要几毫秒——<strong>总时间 = 迭代次数 × 每步代价</strong>，两个乘子都要看。所以不能只说"牛顿法快"，要 case by case 结合问题的规模与结构判断（这门课后面每一讲都会回到这个评价框架）。</p>
+</section>
+
+<section id="sec9">
+<div class="sec-head"><span class="sec-num">09</span><h2>课后作业：实现带 Armijo 的最速下降（Rosenbrock）</h2></div>
+<figure class="p-img"><img src="./03-descent/assets/l1p78.png" alt="课件：作业" loading="lazy"><figcaption>课件 p78：第一章作业——实现 line search 最速梯度下降并在 Rosenbrock 上验证。</figcaption></figure>
+<p>第一次课的作业不难：用 C++（或其他语言）实现一个带 line search 的最速梯度下降：</p>
+<div class="pt-list">
+<li>line search 满足 <strong>Armijo condition</strong>；用 backtracking：步长从 $1$ 起步，不满足就二分（$0.5, 0.25, \dots$）直到满足，再更新迭代</li>
+<li>停机：梯度范数 $< 10^{-3}$ 或 $< 10^{-5}$——认为收敛到最优解</li>
+<li>测试用例：<strong>Rosenbrock 函数</strong>——非凸、可导、<strong>平方和形式</strong>。变量 100 维时是 50 项平方和：奇数维与自己平方的距离和 + 偶数维与前面相差的平方乘系数。易验证<strong>全 1 向量</strong>时函数值为 0（全局最优）——用它检验程序是否收敛到正确的解</li>
+<li>作业的深层目的：第二讲的所有拟牛顿求解器，都是从这个最速下降的<strong>程序架构</strong>改出来的。把这次作业的程序架构搭好，后面的 BFGS 等方法可以直接在示例程序上继续改</li>
+</div>
+</section>
+
+<div class="summary-grid">
+<div class="sum-card"><h3>本页要点</h3><p>最速下降 = 负梯度 × 步长；步长三策略（常数 / 1/k 递减 / line search），常数步长的两难；Armijo 充分下降条件 + backtracking 二分；两大缺陷（锯齿、病态条件数）；牛顿法 = minimize 二次代理模型，二次函数一步收敛；非凸三大问题（负曲率 / 奇异 / 不定时上升方向）；修正阻尼牛顿 = εI 修正 + Cholesky（半正定情形）或 Bunch-Kaufman 分解 + 特征值修正（不定情形），解方程组不求逆；评价算法看收敛速率 × 每步代价。</p></div>
+<div class="sum-card"><h3>下一页</h3><p>第 4 页 · 拟牛顿法家族——BFGS / L-BFGS：不用 Hessian 也能拿到曲率。</p></div>
+<div class="sum-card"><h3>贯穿线索</h3><p>本页的 Armijo + backtracking 会原样出现在第 4 页每个拟牛顿算法里；"解方程组不求逆"的工程习惯贯穿全课。</p></div>
+</div>
+
+
+</section></main>
+<header class="hero"><div class="container"><div class="kicker">04 · 机器人中的数值优化</div><h1>拟牛顿法家族：BFGS / L-BFGS</h1><p class="sub">收敛速率谱系 · 割线条件与曲率恢复 · BFGS 更新 · Wolfe 条件与正定性保持 · 有限内存 two-loop recursion · 非光滑的 Lewis-Overton line search —— EI75 第 2 讲主体（视频 15-19）</p><div class="badges"><span class="badge">汪哲培 主讲</span><span class="badge">5 视频 · 91min</span><span class="badge">课件 p4-34</span></div></div></header>
+<main class="container has-math"><section>
+
+
+
+<section id="sec1">
+<div class="sec-head"><span class="sec-num">01</span><h2>为什么要拟牛顿法</h2></div>
+<figure class="p-img"><img src="./04-quasinewton/assets/l2p7.png" alt="课件：为什么拟牛顿" loading="lazy"><figcaption>课件 p7：梯度下降 cheap 但慢、牛顿步快但贵——拟牛顿要两头占。</figcaption></figure>
+<p>回忆牛顿法的做法：在 $x_k$ 处取二阶近似二次模型（凸时正定），minimize 它（解析可解）得到牛顿步 $x_{k+1}$——二次函数一步到最优。但牛顿步能 apply 有<strong>两个前提</strong>：Hessian 必须算得出来，且严格正定（否则不可逆求不了，或负定 / 不定时牛顿步可能让函数上升而非下降）。</p>
+<p>牛顿步在实践中的缺陷清单：</p>
+<div class="pt-list">
+<li><span><strong>PSD 二次模型 minimizer 无穷多</strong>：半正定时最优点是一个集合，取离原点一百万远的那个也是"最优"——不知道取哪个</span></li>
+<li><span><strong>负曲率处反而上升</strong>：一维负曲率点的二次模型是朝下的抛物线，minimize 它会让 $f$ 值增大——远离目标</span></li>
+<li><span><strong>二次模型拟合差</strong>：函数非线性强的地方，二次模型失真，牛顿方向与真实下降方向一致性不高——牛顿法只在接近最优解时收敛飞快，离得远时白费算力</span></li>
+<li><span><strong>Hessian 奇异 → 步长可能无穷大</strong>：分段的直线处曲率为 0、梯度是常量，求逆后 step size 趋向无穷大——没有任何曲率信息预测该走多长</span></li>
+<li><span><strong>条件数大（poorly conditioned）→ 不稳定</strong>：最大奇异值远大于最小奇异值时牛顿法很脆弱</span></li>
+<li><span><strong>代价</strong>：稠密 Hessian 要算 $n^2/2$ 量级的二阶导；解线性方程组 $Md = -g$ 是 $O(n^3)$（或 $O(n^{2.7})$，取决于实现）</span></li>
+</div>
+<p>梯度下降恰好相反：cheap（只需 $f$ 与 $\nabla f$，$O(n)$ 遍历一遍）但收敛慢。目标：<strong>既有 $O(n)$ 量级的每步代价，又有接近牛顿法的收敛速率</strong>——这就是拟牛顿法。</p>
+<p>一个先行的结论：<strong>search direction 必须与负梯度成锐角</strong>（夹角 &lt; 90°）才能保证函数下降——沿等高线的切面朝下倾斜的方向走必下降；成直角是沿等高线走（瞬间不升不降）；钝角则上升。后面会看到这个锐角条件如何转成"Hessian 逆正定"。</p>
+</section>
+
+<section id="sec2">
+<div class="sec-head"><span class="sec-num">02</span><h2>收敛速率谱系：从 sublinear 到 quadratic</h2></div>
+<figure class="p-img"><img src="./04-quasinewton/assets/l2p9.png" alt="课件：收敛速率" loading="lazy"><figcaption>课件 p8-9：收敛速率定义与对数精度曲线——linear 是直线、quadratic 是陡降曲线。</figcaption></figure>
+<p>定义 error $e_k = \|x_k - x^\star\|$，收敛速率谱系统一写成 $e_{k+1} \sim c\, e_k^{\,p}$：</p>
+<div class="table-wrap"><table>
+<tr><th>速率</th><th>$p$</th><th>特征</th><th>代表</th></tr>
+<tr><td>sublinear</td><td>$0 \lt p \lt 1$</td><td>比 linear 还慢，精度越高下降越缓（1e-2 精度可能要上千步）</td><td>一些次梯度方法</td></tr>
+<tr><td>linear</td><td>$p = 1$</td><td>等比例缩放（$c=0.1$：5.0 → 0.5 → 0.05…）；对数精度曲线上是<strong>直线</strong></td><td>梯度下降（凸光滑函数）</td></tr>
+<tr><td>superlinear</td><td>$1 \lt p \lt 2$</td><td>比 linear 陡、比 quadratic 缓</td><td><strong>BFGS / L-BFGS（目标）</strong></td></tr>
+<tr><td>quadratic</td><td>$p = 2$</td><td>每迭代一次<strong>精度位数翻倍</strong>（2 位 → 4 位 → 8 位 → 16 位），寥寥几步到浮点极限 $10^{-6}$；对数曲线上很陡的下降</td><td>牛顿法（收敛域内）</td></tr>
+</table></div>
+<p>拟牛顿在收敛速率上的目标：拿 <strong>superlinear</strong> 就够——不需要 quadratic，但显著快于 linear；同时 <strong>without all the hassle</strong>：不算全部 Hessian 元素、不解 $Hd = -g$ 线性方程组、不管可逆与否。</p>
+</section>
+
+<section id="sec3">
+<div class="sec-head"><span class="sec-num">03</span><h2>拟牛顿的四目标：M 正定 ⇔ 下降方向</h2></div>
+<p>拟牛顿法的设计目标四条：</p>
+<div class="pt-list">
+<li><span><strong>不要求所有二阶偏导</strong>——不然就与算 Hessian 没有区别</span></li>
+<li><span><strong>$Md = -g$ 有闭式/快速解</strong>——$M$ 是自己构造的，留出设计自由度让它不需要显式求解方程组</span></li>
+<li><span><strong>低秩、存储紧凑</strong>——不需要满秩的 $M$，只在重要方向上近似 $H$；存储 $O(n)$ 甚至 $O(1)$ 而非 $O(n^2)$</span></li>
+<li><span><strong>方向必下降 + 包含曲率信息</strong>——$M$ 尽可能接近 $H$，否则达不到接近牛顿的收敛速率</span></li>
+</div>
+<p><strong>核心结论：$M$（或 $M^{-1}$）严格正定 ⇔ 拟牛顿方向必为下降方向</strong>。推导：$d = -M^{-1} g$ 与 $-g$ 成锐角 ⇔ 内积 $\gt 0$ ⇔ $g^\mathsf{T} M^{-1} g \gt 0$ 对一切 $g \ne 0$ 成立 ⇔ $M^{-1}$ 正定 ⇔ $M$ 正定。（$g = 0$ 时已是最优解，无需讨论。）</p>
+</section>
+
+<section id="sec4">
+<div class="sec-head"><span class="sec-num">04</span><h2>割线条件：从梯度差恢复曲率</h2></div>
+<figure class="p-img"><img src="./04-quasinewton/assets/l2p12.png" alt="课件：割线条件" loading="lazy"><figcaption>课件 p11-13：Hessian 天然满足的割线条件——曲率信息就藏在 (Δx, Δg) 对里。</figcaption></figure>
+<p>把 $\nabla f$ 看作一个单独的函数做一阶 Taylor 展开：</p>
+$$\nabla f(x + p) = \nabla f(x) + \nabla^2 f(x)\, p + o(\|p\|)$$
+<p>当 $x$ 与 $y$ 接近时 $p = y - x$ 很小，余项可忽略，得到<strong>割线条件（secant condition）</strong>：</p>
+$$\nabla f(y) - \nabla f(x) \;\approx\; \nabla^2 f(x)\, (y - x)$$
+<p>这正是 Hessian 本来就满足的性质——曲率信息藏在<strong>梯度差与位置差</strong>这对数据里。我们不需要算任何二阶导：只收集一系列 $(\Delta x, \Delta g)$ 更新对（一个 pair 叫一个 update pair），拿这些约束反过来<strong>拟合</strong> Hessian。收敛到最优解附近时，更新都集中在小邻域内，拟合往往很准确。</p>
+<p><strong>估计 $H$ 还是估计 $H^{-1}$？</strong>反正都要解 $Md = -g$ 这一步，不如直接估计<strong>逆 Hessian 的近似</strong> $B \approx H^{-1}$——拟牛顿方向就是 $d = B(-\nabla f)$，连方程组都不用解。记号约定（本课）：$H$ 代表 Hessian，$B$ 代表 inverse Hessian approximation（不同书记号不同，有的相反）。</p>
+<p>$x, y$ 隔得远时割线条件不一定真成立，但此时拟合相当于拿 $x, y$ 与两处梯度的 pair 构造一个局部二次模型——对迭代初期的收敛同样有积极意义（方向至少朝更优处走）。</p>
+</section>
+
+<section id="sec5">
+<div class="sec-head"><span class="sec-num">05</span><h2>BFGS 更新公式</h2></div>
+<figure class="p-img"><img src="./04-quasinewton/assets/l2p14.png" alt="课件：BFGS" loading="lazy"><figcaption>课件 p14：BFGS 更新——满足割线条件、对称、且在 scale 距离度量下离 $B_k$ 最近。</figcaption></figure>
+<p>满足割线条件的 $B$ 有无穷多个，挑哪个？化成一个优化问题：先假设函数凸（后面推广到非凸），设先验的 $B_k$（$k=0$ 时取单位阵 $I$），求 $B_{k+1}$：</p>
+<div class="pt-list">
+<li>对称（逆 Hessian 对称，逆也应）</li>
+<li>满足割线条件（把新的 $\Delta x_k, \Delta g_k$ 约束加进去）</li>
+<li>与 $B_k$ 的距离尽量近——但<strong>不能用普通 Frobenius 距离</strong>：$B$ 的元素尺度悬殊（有 100 也有 0.1），每个元素的误差要<strong>同等看待相对误差</strong>——左乘右乘真实的 Hessian（取更新前后沿更新直线的平均 $\bar H$）做 scale，让度量与问题的 scale 无关</li>
+</div>
+<p>这里有个"鸡生蛋"的疑云：拿真实 Hessian 的平均做 normalize，而 $B$ 本身就是为近似 Hessian 而生——好在<strong>这个问题有解析解，且解与 $\bar H$ 的具体表达无关</strong>。解出来的更新公式就是 <strong>BFGS update</strong>（Broyden–Fletcher–Goldfarb–Shanno 四人姓氏按字母序排名，不分先后）：</p>
+$$B_{k+1} = \left(I - \frac{y_k s_k^\mathsf{T}}{y_k^\mathsf{T} s_k}\right) B_k \left(I - \frac{s_k y_k^\mathsf{T}}{y_k^\mathsf{T} s_k}\right) + \frac{y_k y_k^\mathsf{T}}{y_k^\mathsf{T} s_k}, \qquad s_k = \Delta x_k,\ y_k = \Delta g_k$$
+<p>形式很优美；推导有一点复杂（见 reading list）。逐条对照四目标验证：① 完全不需要二阶导——曲率从 $\Delta x, \Delta g$ 里拟合；② 直接估计了逆——拟牛顿步 $d = -B_k \nabla f$ 连方程组都不用解；③ 每步只存一个 $n \times n$ 矩阵，更新只需对 $B_k$ 左乘右乘（暂为 $O(n^2)$，下一节降到 $O(mn)$）；④ 更新本来就是在拟合局部二次模型——曲率信息持续恢复。</p>
+</section>
+
+<section id="sec6">
+<div class="sec-head"><span class="sec-num">06</span><h2>Wolfe 条件：正定性保持的钥匙</h2></div>
+<figure class="p-img"><img src="./04-quasinewton/assets/l2p19.png" alt="课件：strong Wolfe" loading="lazy"><figcaption>课件 p17-20：weak 与 strong Wolfe 条件的几何图像与经验参数。</figcaption></figure>
+<p>$B_{k+1}$ 正定的传递条件是 $\Delta g^\mathsf{T} \Delta x \gt 0$（可由 $y^\mathsf{T}B_{k+1}y$ 分三种 case 展开严格证明：$B_{k+1}$ 拆成两个半正定项之和，各项在 $y \ne 0$ 时严格大于零）。那<strong>怎么保证内积大于零</strong>？——line search 满足 <strong>Wolfe conditions</strong> 就行。</p>
+<h3>weak Wolfe = Armijo + 曲率条件</h3>
+<div class="pt-list">
+<li><span><strong>Armijo（充分下降）条件</strong>：$f(x_k + \tau d) \le f(x_k) + c_1 \tau \nabla f_k^\mathsf{T} d$——截面曲线在"弱化斜率线以下"的点都满足（几何上是一段区间）</span></li>
+<li><span><strong>曲率条件（curvature condition，$c_2$）</strong>：新点的斜率"比原来更平，或已到对面山坡"——$\nabla f(x_{k+1})^\mathsf{T} d \ge c_2\, \nabla f(x_k)^\mathsf{T} d$。直观：走到山谷对面、坡度变正，或斜率接近零——两种情况的 progress 都很大</span></li>
+<li>两个条件各自确定一段可接受区间，<strong>交集</strong>（绿色区间）内的任意点都同时满足——经典文献证明：$0 \lt c_1 \lt c_2 \lt 1$ 且 line search 满足（weak）Wolfe ⇒ $\Delta x^\mathsf{T} \Delta g \gt 0$ ⇒ BFGS 更新正定 ⇒ 方向必下降</li>
+</div>
+<h3>strong Wolfe：抑制震荡</h3>
+<p>weak 版允许"冲过山谷到对面山坡"——每次 progress 很大但可能来回冲、产生震荡。strong 版给曲率条件的斜率加<strong>绝对值</strong>（$|\nabla f(x_{k+1})^\mathsf{T} d| \le c_2 |\nabla f(x_k)^\mathsf{T} d|$）——不允许走过头，把斜率压得更平、停在山谷底部附近。<strong>有抑制 line search 震荡的效应</strong>。</p>
+<p><strong>经验参数</strong>（benchmark 惯用，性能对此很鲁棒）：$c_1 = 10^{-4}$、$c_2 = 0.9$。工程上 weak 与 strong 性能 comparable，<strong>一般都用 weak</strong>（带插值拟合的 line search 依赖光滑性假设，病态函数上 weak 更稳；weak 版还有其他优势，下一节非光滑正是靠它）。</p>
+</section>
+
+<section id="sec7">
+<div class="sec-head"><span class="sec-num">07</span><h2>L-BFGS：有限内存与 two-loop recursion</h2></div>
+<figure class="p-img"><img src="./04-quasinewton/assets/l2p24.png" alt="课件：L-BFGS" loading="lazy"><figcaption>课件 p24-25：L-BFGS 只维护 m 对 (s, y)——滑动窗口内做拟合。</figcaption></figure>
+<p>BFGS 并不完美：<strong>它保留所有历史的 $\Delta g$ 与 $\Delta x$</strong>。考虑一个非凸函数：100 步之前所在位置的二次信息，对当前 $x_k$ 处的曲率近似<strong>没有太大帮助</strong>（两者处于非凸函数不同的曲率方向部分）；且迭代充分长后 $B_k$ 会变成稠密矩阵——$O(n^2)$ 的存储与运算无法再降。</p>
+<p><strong>解法：设一个滑动窗口（memory / buffer）</strong>，只保留最近 $m$ 对 $(s_i, y_i)$ 参与拟合，太老的信息丢掉不参与 $B$ 的更新。两个好处：① 手动设置 $m$ 即可调节利用的曲率历史窗口（$m$ 取 8、16、24、32、36、48 都行，通常 $m \lt n/2$，$n = 10^5$ 时也取小常数）；② $B$ 的秩不会超过 $m$——低秩，才有办法避免 $n^2$ 的运算。</p>
+<h3>two-loop recursion：$O(mn)$ 的紧凑实现</h3>
+<p>朴素做法：每步从窗口出发，$B_0 = I$ 跑 $m$ 次 BFGS update 得 $B_m$ 再乘负梯度——复杂度 $O(m n^2)$，反而比普通 BFGS 更大！但注意窗口的运算结构：每次更新只在头部加最新的 $(s_k, y_k)$、尾部砍掉最老的——利用这个结构，<strong>存在一个完全等价但复杂度只有 $O(mn)$ 的紧凑算法</strong>（two-loop recursion，出自 Nocedal 的 limited memory BFGS 经典论文，reading list 里可查推导）。$m$ 是常数时近似 $O(n)$。两者得到的 $B$ 完全一致。</p>
+<h3>cautious update（Li-Fukushima 条件）</h3>
+<p>存储新的 $(s_k, y_k)$ 进窗口前，先验算 cautious update 条件（Li-Fukushima）；不满足就不存进去——窗口内容始终满足全局收敛性要求，所以 L-BFGS 也能在 general nonconvex 函数上保持收敛到 $\nabla f = 0$ 的点。这个条件是窗口的 <strong>safe guard</strong>，$m$ 并不是每次都要塞新数据。</p>
+</section>
+
+<section id="sec8">
+<div class="sec-head"><span class="sec-num">08</span><h2>非光滑函数：Lewis-Overton line search</h2></div>
+<figure class="p-img"><img src="./04-quasinewton/assets/l2p27.png" alt="课件：nonsmooth关键问题" loading="lazy"><figcaption>课件 p26-29：把 L-BFGS 用到非光滑函数的关键问题与"必须用 weak Wolfe"的结论。</figcaption></figure>
+<p>工程里（planning / PNC）常遇到 <strong>if-else 组成的分片函数</strong>——连续但在分片边界处不可微。本来构造得好好的求解器，因需求加了非光滑项就报错。能不能直接把 L-BFGS 类拟牛顿方法用在非光滑函数上？<strong>可以</strong>——Lewis &amp; Overton 2013 年在 Mathematical Programming 上验证并给出了解决思路（不奢求收敛速率——非光滑本来就难，条件数大的非光滑问题同精度可能要多迭代一两个数量级的步数；只求不出 bug、给足时间能 work）。</p>
+<p>非光滑的三大困难：① 梯度不一定存在；② <strong>次梯度反方向不一定下降</strong>（第 2 页的核心警告）；③ 尖角处曲率无穷大——二次模型逼近的条件数爆炸。所以高维问题里"找不到正确的搜索方向"是主要矛盾。</p>
+<h3>关键工程技巧：必须用 weak Wolfe</h3>
+<p><strong>strong Wolfe 在非光滑函数上可能无解（空集）</strong>：强曲率条件要求把斜率"压平"——但非光滑处梯度从负跳到正、中间没有过零点，压平的点不存在。直接强行套用很多 Fortran / C 版 L-BFGS（多数默认 strong Wolfe）就会各种报错。<strong>weak 版不存在这个问题</strong>："到对面山坡"的解在非光滑时仍存在（正斜率的点照样可被接受），两个条件的交集必有解。这是工程实践上重要的技巧。</p>
+<h3>不能用插值拟合 line search</h3>
+<p>光滑函数上常用的二次/三次插值拟合（拿两次试探的 $f, f'$ 拟合 surrogate 求最低点作新试探步长）在<strong>条件数大或非光滑</strong>函数上稳定性很差——尖角处拟合出的二次曲线最低点离真实最优差太远。所以用<strong>不假设任何光滑性的简单方案</strong>：</p>
+<h3>Lewis-Overton line search 流程</h3>
+<div class="pt-list">
+<li><span>维护区间 $[\ell, u]$，初始 $\ell = 0$、$u = +\infty$（满足 weak Wolfe 的绿色解集必在其中）；试探 $\alpha = 1$</span></li>
+<li><span>若 $\alpha$ <strong>不满足充分下降</strong>（$s(\alpha)$ 失败）：$\alpha$ 太大——由 bounded sub-level set 假设，$\alpha$ 足够大必失败；把上界 $u \leftarrow \alpha$（有限化）</span></li>
+<li><span>若满足充分下降但<strong>不满足曲率条件</strong>（$c(\alpha)$ 失败）：下界 $\ell \leftarrow \alpha$；若 $u$ 仍为 $+\infty$ 则 $\alpha \leftarrow 2\ell$（加倍试探），否则 $\alpha \leftarrow (\ell + u)/2$（二分）</span></li>
+<li><span>循环——区间长度在第 $k$ 次试探时是 $2^{-k}$：想要 0.1 的区间精度只需 $\log_2(10)$ 次试探，<strong>效率很高</strong>；Lewis-Overton 论文证明有限次必找到 weak Wolfe 解</span></li>
+</div>
+<p>没有拟合、没有插值——特别简单、特别鲁棒，同时适用于 smooth nonconvex 与 nonconvex nonsmooth。<strong>工程假设</strong>：非光滑点的测度为零（二维平面上只有一条线不可导，面积是零）——几乎不可能碰到不可导点，但<strong>初值 $x_0$ 必须挑一个可导的点</strong>，这样 L-BFGS + Lewis-Overton 几乎不可能遇到梯度不存在的点，就能正确 work。</p>
+<p>实验对比：含绝对值的非光滑函数上，BFGS / L-BFGS 配 Lewis-Overton line search 稳步向局部极小前进，收敛速度 acceptable；条件数 $n^2$ 很大时收敛变慢但始终 acceptable（1e-6 精度七八百次迭代，不到一万次）。</p>
+</section>
+
+<section id="sec9">
+<div class="sec-head"><span class="sec-num">09</span><h2>终极配方：cover 95% 机器人无约束优化问题</h2></div>
+<figure class="p-img"><img src="./04-quasinewton/assets/l2p33.png" alt="课件：终极配方" loading="lazy"><figcaption>课件 p32-33：L-BFGS（nonconvex + nonsmooth 版）的完整配方与课程小结。</figcaption></figure>
+<p>把本页所有子模块拼起来——一个特别鲁棒、收敛速率令人满意、对函数高阶信息要求极少的算法：</p>
+<div class="pt-list">
+<li><span><strong>Line search</strong>：Lewis-Overton（weak Wolfe，无拟合，区间二分/加倍）</span></li>
+<li><span><strong>更新</strong>：L-BFGS 滑动窗口 + cautious update（Li-Fukushima 条件筛选入窗）</span></li>
+<li><span><strong>计算</strong>：two-loop recursion，每次迭代 $O(mn)$，$m$ 常数时即 $O(n)$</span></li>
+<li><span><strong>适用</strong>：nonconvex + nonsmooth + 条件数极大——<strong>能 cover 95% 以上机器人领域遇到的无约束优化问题</strong></span></li>
+</div>
+<p>下一页讲另一条 Hessian-free 路线（共轭梯度 / 牛顿 CG）与它的实际应用。作业预告：实现本配方的关键子模块（不必全部实现），并用它求解第 5 页的应用问题——平滑导航路径生成。</p>
+</section>
+
+<div class="summary-grid">
+<div class="sum-card"><h3>本页要点</h3><p>牛顿步两前提与缺陷清单；收敛速率谱系（p 次方统一式）；拟牛顿四目标；M 正定 ⇔ 下降；割线条件藏曲率，直接估计逆 Hessian B；BFGS update（scale 距离度量有解析解，四人按字母序）；正定性传递条件 ΔgᵀΔx>0 ← weak Wolfe（c₁=1e-4、c₂=0.9），strong 版压平斜率抑制震荡；L-BFGS 滑窗 + two-loop recursion O(mn) + Li-Fukushima cautious update；非光滑必须 weak Wolfe（strong 可能空集）+ Lewis-Overton 区间搜索 + x₀ 可导；终极配方 cover 95%。</p></div>
+<div class="sum-card"><h3>下一页</h3><p>第 5 页 · 共轭梯度与牛顿 CG——另一条 Hessian-free 路线 + 平滑导航路径生成应用。</p></div>
+<div class="sum-card"><h3>贯穿线索</h3><p>本页的 L-BFGS 终极配方在第 5 页应用里直接当求解器用（objective = 二次能量 + 非光滑势场）；"一阶方法两种定义"为 CG 的定位铺垫。</p></div>
+</div>
+
+
+</section></main>
+<header class="hero"><div class="container"><div class="kicker">05 · 机器人中的数值优化</div><h1>共轭梯度与牛顿 CG</h1><p class="sub">一阶方法的两种定义 · Hessian-vector product · 线性共轭梯度 · 截断牛顿法 · L-BFGS vs Newton-CG · 应用：平滑导航路径生成 —— EI75 第 2 讲收尾（视频 20-22）</p><div class="badges"><span class="badge">汪哲培 主讲</span><span class="badge">3 视频 · 60min</span><span class="badge">课件 p34-62</span></div></div></header>
+<main class="container has-math"><section>
+
+
+
+<section id="sec1">
+<div class="sec-head"><span class="sec-num">01</span><h2>一阶方法的两种定义与方法谱系</h2></div>
+<figure class="p-img"><img src="./05-cg/assets/l2p34.png" alt="课件：方法谱系" loading="lazy"><figcaption>课件 p34：横轴每步代价、纵轴收敛快慢——牛顿最快最贵，梯度最便宜最慢；拟牛顿与牛顿 CG 是工程 first choice。</figcaption></figure>
+<p>"一阶方法"有<strong>两种常见定义</strong>，聊算法归属前先分清：</p>
+<div class="pt-list">
+<li><span><strong>按需要的信息</strong>：只需 $f(x)$ 与 $\nabla f(x)$ 就能完成优化——梯度下降、加速梯度法、拟牛顿法都属于这个口径</span></li>
+<li><span><strong>按增量的线性表示</strong>（学术研究常用）：$x_k - x_0$ 永远可以表示为<strong>所有历史梯度</strong>（$x_0, x_1, \dots, x_{k-1}$ 处的梯度）的线性组合——叫 first-order update。这个口径下<strong>只有梯度下降和加速方法</strong>（FGM/AGM、Nesterov、moment 类）算一阶方法。这个条件其实就是"路径是某个一阶常微分方程的离散化"</span></li>
+</div>
+<p><strong>加速方法</strong>（Nesterov / 动量类）是对传统梯度下降的改进，防止震荡过大——在不改变假设的前提下完成更高的收敛速率，有的被称为"最优一阶方法"（在给定假设下收敛速率不能再改善）。但它们没有利用更高阶信息，改进有限——工程上有比它们更好的替代（本课不展开）。</p>
+<p><strong>拟牛顿与牛顿 CG 为什么值得学</strong>：只需 $O(n)$ 量级的 Hessian 信息（拟牛顿从梯度差拟合、牛顿 CG 精确算 $O(n)$ 个 Hessian-vector product）就能获得远超一阶方法的收敛速率，而每步代价远小于牛顿法（且比梯度法高得可忽略）。把"收敛速率 × 每步代价"乘起来看实际收敛表现——<strong>它们是工程实践里的 first choice</strong>。当然若 $f$ 的求值本来就极 cheap（一万次迭代也只要一两毫秒），简单一阶方法也可以占优——权衡是相对的。</p>
+</section>
+
+<section id="sec2">
+<div class="sec-head"><span class="sec-num">02</span><h2>Hessian-vector product：两次梯度的事</h2></div>
+<figure class="p-img"><img src="./05-cg/assets/l2p36.png" alt="课件：复杂度关系" loading="lazy"><figcaption>课件 p36-38：f / ∇f / Hessian 的复杂度阶梯，以及 Hessian-vector product 的例外。</figcaption></figure>
+<p>复杂度阶梯（cheap gradient theory 等经典结论）：算 $f$ 与算 $\nabla f$ 的复杂度是<strong>常数倍</strong>关系（4-9 倍）——$f$ 是 $O(n)$ 时梯度也至少 $O(n)$；算 Hessian 至少 $O(n^2)$（对称也要 $n^2/2$ 个元素）；求逆 / 解方程组 $O(n^3)$。所以大家倾向于只算 $f$ 与 $\nabla f$。</p>
+<p><strong>但有一个好消息</strong>：Hessian 与<strong>给定常向量</strong> $\sigma$ 的乘积 $H \sigma$，可以<strong>精确地</strong>以只比算梯度贵常数倍的复杂度算出来。推导：定义 $h(\alpha) = \nabla f(x + \alpha\sigma)$，对 $\alpha$ 一阶泰勒展开 $h(\alpha) = h(0) + \alpha\, h'(0) + o(\alpha)$，其中 $h'(0) = \nabla^2 f(x)\, \sigma$——所以</p>
+$$\nabla^2 f(x)\, \sigma \;=\; \frac{\nabla f(x + \alpha\sigma) - \nabla f(x)}{\alpha} + o(\alpha)$$
+<p>即<strong>算两次梯度（一次在 $x$、一次在 $x+\alpha\sigma$）做差分</strong>，就得到 Hessian-vector product——精确值与差分同复杂度。这个接口是下一节牛顿 CG 的基石。</p>
+<p>但我们要算的其实是 <strong>inverse</strong> Hessian vector product $H^{-1}(-\nabla f)$（牛顿步）——手里只有 $H\sigma$ 接口，怎么解？这正是线性共轭梯度登场的位置。</p>
+</section>
+
+<section id="sec3">
+<div class="sec-head"><span class="sec-num">03</span><h2>线性共轭梯度：看不见 A 的线性求解器</h2></div>
+<figure class="p-img"><img src="./05-cg/assets/l2p40.png" alt="课件：线性CG" loading="lazy"><figcaption>课件 p39-46：CG 的本质是一种 linear solver——只需调用"算 Ax"的接口，不需访问 A 的元素。</figcaption></figure>
+<p>先纠正一个常见误解：共轭梯度（CG）<strong>不是一种专门的优化方法</strong>——本节讲的是<strong>线性共轭梯度</strong>，它是一种求解 $Ax = b$ 的 <strong>linear solver</strong>。它的特点：不需要显式知道 $A$——<strong>不能访问 $A$ 的任何元素</strong>，只有一个接口 $\gamma(x) = Ax$（给任意向量返回乘积），调几次接口就能把 $x$ 求出来。</p>
+<h3>把线性方程组变成二次函数</h3>
+<p>$\tfrac{1}{2}x^\mathsf{T}Ax - b^\mathsf{T}x$ 的梯度恰好是 $Ax - b$——所以 <strong>解 $Ax=b$ = minimize 这个二次函数</strong>（等高线是二次曲面，$Ax=b$ 的解就是最低点）。于是问题变成二次模型的 minimization。两条老路都不行：用最速下降迭代——$A$ 条件数大时收敛很慢，且数值算法要迭代无穷多次才 exact；用牛顿法——要 $A$ 求逆，但求逆本来就是我们绕开的东西。需要一个介于两者之间的方法：<strong>共轭方向</strong>。</p>
+<h3>共轭方向与有限步收敛</h3>
+<p>CG 构造一组彼此"$A$-共轭"的搜索方向（$d_i^\mathsf{T} A d_j = 0,\ i \ne j$）——沿这组方向依次精确线搜索，每一步都在"消掉"一个方向上的误差分量。<strong>对 $n$ 维严格正定的 $A$，最多 $n$ 步精确收敛到解</strong>（无舍入误差时）；配合 $A$-共轭的递推更新，每步只需一次接口调用 $\gamma(x)$ 与向量的内积运算。条件数大时 CG 步数会增加（与 $\sqrt{\kappa}$ 相关），但每步极轻——这就是"看不见 A 的线性求解器"：整个算法只用了 $Ax$ 接口、$b$、与向量运算。</p>
+<figure class="p-img"><img src="./05-cg/assets/l2p43.png" alt="课件：CG迭代" loading="lazy"><figcaption>课件 p43-50：CG 的方向构造与递推——每步一次 Ax 接口调用。</figcaption></figure>
+<figure class="p-img"><img src="./05-cg/assets/demo-shots/opt5.png" alt="动图 opt5" loading="lazy"><figcaption>动图 opt5（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+</section>
+
+<section id="sec4">
+<div class="sec-head"><span class="sec-num">04</span><h2>牛顿 CG 与截断牛顿法</h2></div>
+<figure class="p-img"><img src="./05-cg/assets/l2p51.png" alt="课件：牛顿CG" loading="lazy"><figcaption>课件 p51-53：把牛顿法里的 $Hd = -g$ 换成 CG 模块——Hessian-free 的牛顿步。</figcaption></figure>
+<p>组合方式水到渠成：牛顿法里要解 $Hd = -g$（$d^\star$ 是牛顿步），但我们<strong>不想算也不想存 Hessian</strong>——用接口 $A = \nabla^2 f$（即上一节的 Hessian-vector product，便宜）跑 CG，把牛顿步精确或近似地解出来。</p>
+<h3>最重要的技能（没有之一）：inexact solve</h3>
+<p>$Hd = -g$ <strong>不必精确求解</strong>——只要解 $\tilde d$ 与精确解 $d^\star$ 的距离 $\|\tilde d - d^\star\|$ 与 $\|\nabla f\|$ 同阶（$\nabla f \to 0$ 时解的精度跟着提高）就行——满足这个条件的牛顿法<strong>收敛得跟精确求解一样快</strong>。工程实现：取</p>
+$$(\nabla^2 f + \epsilon I)\, d = -\nabla f, \qquad \epsilon = \tfrac{1}{100}\,\|\nabla f\|_\infty$$
+<p>$g$ 大时（如 $10^2$）$\tilde d$ 与 $d^\star$ 可以差很远没关系；靠近局部极小时 $\epsilon$ 永远比 $g$ 小两个数量级，方程近似精确——让牛顿的线性系统<strong>不要算得太精确</strong>，省下的全是算力。</p>
+<h3>截断牛顿（truncated Newton）：负曲率怎么办</h3>
+<p>内部 CG 迭代中以<strong>零为初值</strong>（从模长零出发逐步逼近最好的牛顿步，保证稳定）。发现负曲率（$d_j^\mathsf{T} H d_j \lt 0$）时分两种处理：</p>
+<div class="pt-list">
+<li><span><strong>第一次迭代就遇到</strong>（$j = 1$）：直接用最速下降 $d_1 = -\nabla f$——离最优解还很远（近处 Hessian 不会不定）</span></li>
+<li><span><strong>后续迭代遇到</strong>：立即 break，取 $d_j = d_{j-1}$（上一轮还没"变坏"的方向）作为修正牛顿步——沿负曲率方向继续优化可能得到让函数上升的"精确牛顿步"，所以截断</span></li>
+</div>
+<p>这个内部的截断 CG 模块，让整个方法得名 <strong>truncated Newton method（截断牛顿法）</strong>——取尽可能接近牛顿步、但只保留正曲率部分的方向，保证 search direction 一定是 decent direction。</p>
+</section>
+
+<section id="sec5">
+<div class="sec-head"><span class="sec-num">05</span><h2>L-BFGS vs Newton-CG：怎么选</h2></div>
+<p>在 66 维物理分子动力学模拟与 1704 维模拟两个问题上对比：两者梯度下降曲线都陡，但 <strong>Newton-CG 收敛更快、且能达到更低的梯度范数</strong>——L-BFGS 基本到 $10^{-6}$ 就停滞，Newton-CG 可以到 $10^{-8}$ 甚至 $10^{-10}$。</p>
+<p>这背后是一条<strong>工程规律</strong>：只用 $f$ 与 $\nabla f$ 的算法，基本很难把梯度范数压到 $10^{-8}$ 以下；只有显式计算了部分 Hessian 信息（Hessian-vector product）的算法才能到 $10^{-10}$、$10^{-12}$ 以下。选型口诀：</p>
+<div class="pt-list">
+<li><span><strong>L-BFGS</strong>：适用面更广（完全不需要 Hessian-vector product，非光滑也能上），但梯度范数可能下不去——<strong>默认首选</strong></span></li>
+<li><span><strong>Newton-CG</strong>：需要更多（要求能算 Hessian-vector product、函数光滑），但收敛更快、精度更深——<strong>高精度需求时换它</strong></span></li>
+</div>
+<p>一个正常现象：两个方法只保证 $f$ 单调下降，<strong>不保证梯度范数单调</strong>——收敛曲线上 $\|\nabla f\|$ 有起伏是正常的，总体趋于零即可。</p>
+</section>
+
+<section id="sec6">
+<div class="sec-head"><span class="sec-num">06</span><h2>应用：平滑导航路径生成</h2></div>
+<figure class="p-img"><img src="./05-cg/assets/l2p54.png" alt="课件：应用" loading="lazy"><figcaption>课件 p54-56：平滑导航轨迹生成——把 RRT* 的折线路径变成又安全又光滑的 smooth path。</figcaption></figure>
+<p>背景：RRT* 这类采样算法生成低维（2D/3D）<strong>折线段路径</strong>，非光滑处会让移动机器人的跟踪性能大打折扣——需要生成<strong>又安全又光滑</strong>的路径。做法：无约束优化（正是上一页 L-BFGS 的用武之地）。</p>
+<h3>三次样条（minimum stretch energy）参数化</h3>
+<figure class="p-img"><img src="./05-cg/assets/l2p56.png" alt="课件：三次样条" loading="lazy"><figcaption>课件 p56-61：三次样条参数化与 stretch energy 的构造。</figcaption></figure>
+<p>路径参数化用<strong>三次样条（minimum energy）</strong>：多段三次多项式经过节点 $x_0, \dots, x_N$，最小化 $\int \|p''(s)\|^2 \mathrm{d}s$（二阶导范数平方沿参数的积分）——其 minimizer 必为三次多项式。约束条件：</p>
+<div class="pt-list">
+<li>相邻段 $C^2$ 连续：第 $i-1$ 段末尾的位置、速度、加速度分别等于第 $i$ 段开始的位置、速度、加速度</li>
+<li>边界条件：第一段开始与第 $N$ 段末尾的速度为零</li>
+<li>经过全部节点 $x_0 \dots x_N$</li>
+</div>
+<p>关键结构：中间节点的速度 $d_1, \dots, d_{N-1}$ 由节点位置通过一个<strong>带状矩阵</strong>方程确定（$d_0 = d_N = 0$）；每段多项式系数 $A, B, C, D$ 又由位置与速度决定——<strong>整条轨迹是 $x$ 向量的函数</strong>：给定点列，唯一确定一条 minimum-energy 轨迹。</p>
+<h3>能量 + 势场：无约束优化的 objective</h3>
+<p><strong>能量项</strong>：stretch energy $= \sum_i \int \|p_i''\|^2$——关于多项式系数是<strong>二次型</strong>（解析形式可手动推出来），让路径尽可能顺滑。<strong>安全项（potential）</strong>：障碍物取圆形/圆柱（圆心 $o_j$、半径 $R_j$），要求 $\|x_i - o_j\| \gt R_j$；穿透时按深度惩罚——$\max(0, R_j - \|x_i - o_j\|)$ 对所有路径点与障碍物求和。这是一个<strong>非光滑的势场</strong>，用简单的方式完成"collision-free"约束。</p>
+<p>objective = energy（光滑二次型）+ potential（非光滑）——非凸非光滑，正是第 4 页终极配方（L-BFGS + Lewis-Overton line search）的目标场景：<strong>既保持顺滑，又与圆柱障碍物不碰撞</strong>。</p>
+<h3>作业</h3>
+<p>两部分：① 补全 L-BFGS 算法的关键功能；② 用补全后的求解器求这个优化问题——需要<strong>手动推导 energy function 的解析表达式</strong>并代码实现、potential 的解析式与实现、以及<strong>两者各自的梯度</strong>，让问题能被优化算法直接求解；可视化模块会提供。</p>
+</section>
+
+<section id="sec7">
+<div class="sec-head"><span class="sec-num">07</span><h2>非光滑优化的停机准则</h2></div>
+<p>一个容易踩的坑：非光滑函数<strong>不能用梯度范数做停机准则</strong>——最优解处次梯度集合包含零但单个次梯度不一定趋零，$\|\nabla f\|$ 下不去。改用<strong>函数值相对下降</strong>：三步之前的 $f_{old}$ 与当前 $f$ 之差的绝对值除以 $f$，过小则认为"降不动了"，停止迭代。</p>
+<p>本讲小结：Hessian-free optimization 的两大方法（L-BFGS 及其扩展、Newton-CG / 截断牛顿）及对比；非光滑与非凸下怎么保证稳定 work、保证全局收敛到梯度为零的点而不发散；梯度范数要下到 $10^{-6}$ 或 $10^{-10}$ 各该用什么方案；以及平滑导航轨迹生成的完整应用——既有较新文献的严谨做法，也有有 paper 依据的工程考量。</p>
+</section>
+
+<div class="summary-grid">
+<div class="sum-card"><h3>本页要点</h3><p>一阶方法两种定义（信息口径 vs 线性组合口径）；Hessian-vector product = 两次梯度差分；CG 是解 Ax=b 的 linear solver（Ax 接口 + 二次函数化 + 共轭方向 n 步精确收敛）；牛顿 CG = CG 解 $Hd=-g$，inexact solve 是最重要技能（$\epsilon I$ 修正 + 精度随 $\|g\|$ 降）；负曲率截断 → truncated Newton；工程规律：只用 f/∇f 难到 1e-8 以下；应用 = 三次样条 stretch energy（二次型）+ 非光滑 potential，L-BFGS 求解；非光滑停机用函数值相对下降不用梯度范数。</p></div>
+<div class="sum-card"><h3>下一页</h3><p>第 6 页 · 约束优化：定义、分类与低维 LP/QP。</p></div>
+<div class="sum-card"><h3>贯穿线索</h3><p>本页"解方程组不求逆"的思想在第 3 页已出现、第 6-7 页（KKT 系统）继续兑现；平滑路径生成的样条+势场结构在第 8 页 TOPP 里以锥规划形式再度升级。</p></div>
+</div>
+
+
+</section></main>
+<header class="hero"><div class="container"><div class="kicker">06 · 机器人中的数值优化</div><h1>约束优化入门：分类、复杂度与低维精确算法</h1><p class="sub">active / inactive 约束 · LP → QP → SOCP → SDP 谱系 · 最坏时间复杂度与选型哲学 · Seidel 低维 LP · minimum norm 低维严格凸 QP —— EI75 第 3 讲前半（视频 26-29）</p><div class="badges"><span class="badge">汪哲培 主讲</span><span class="badge">4 视频 · 84min</span><span class="badge">课件 p3-40</span></div></div></header>
+<main class="container has-math"><section>
+
+
+
+<section id="sec1">
+<div class="sec-head"><span class="sec-num">01</span><h2>约束优化的定义与 active / inactive</h2></div>
+<figure class="p-img"><img src="./06-constrained/assets/l3p4.png" alt="课件：约束优化定义" loading="lazy"><figcaption>课件 p4-5：约束优化的一般形式——在 $g(x) \le 0$、$h(x) = 0$ 划定的可行解集合里最小化 $f(x)$。</figcaption></figure>
+<p>相比前两讲，约束优化多了 $g(x) \le 0$（不等式）与 $h(x) = 0$（等式）——要在它们共同划定的<strong>可行解集合（feasible set）</strong>里找 $f(x)$ 的最小值。通常而言，<strong>约束优化比对应的无约束优化更难解</strong>——怎么设计算法、还得快，就是本讲的内容。</p>
+<p>本讲与其他同类课程的不同：从<strong>最基本的精确算法</strong>讲起——维度很小、约束很多时，精确算法性能很好、给出精确解。这类"约束多、维度低、需要频繁求解、效率要求高"的问题在<strong>规划控制与导航</strong>里非常常见。之后讲一般约束的 ALM（增广拉格朗日）——OSQP 用的 ADMM 是一阶算法、SQP / 内点法是二阶，<strong>ALM 介于其间（可以理解为一点五阶）</strong>：超线性收敛、每步代价比 SQP / IPM 显著低、结构简单——工程上 prefer（第 7 页）。</p>
+<h3>active 与 inactive：约束最优解的第一直觉</h3>
+<p>直观例子：$f(x) = x_1^2 + 2x_2^2$（椭圆等高线），$g(x)$ 是一个椭圆区域 $\le 0$：</p>
+<div class="pt-list">
+<li><span><strong>约束 active（起作用）</strong>：椭圆挪开后无约束最优点落在椭圆外——最优解被推到<strong>约束边界上</strong>，$x^\star \ne x_{\text{无约束}}$</span></li>
+<li><span><strong>约束 inactive（不起作用）</strong>：椭圆把无约束最优点包住了——约束最优解 = 无约束最优解，约束"松弛"，加不加都无所谓</span></li>
+</div>
+<p>这个二分直觉贯穿整个约束优化：很多算法（包括下一节的精确算法）都在利用"最优解要么不动、要么躺在边界上"。</p>
+</section>
+
+<section id="sec2">
+<div class="sec-head"><span class="sec-num">02</span><h2>问题分类谱系：LP → QP → SOCP → SDP</h2></div>
+<figure class="p-img"><img src="./06-constrained/assets/l3p6.png" alt="课件：分类" loading="lazy"><figcaption>课件 p6：约束优化的分类谱系——四类结构化问题 + 一般形式。</figcaption></figure>
+<div class="table-wrap"><table>
+<tr><th>类型</th><th>目标函数</th><th>约束</th><th>要点</th></tr>
+<tr><td><strong>LP</strong> 线性规划</td><td>$c^\mathsf{T}x + d$（线性）</td><td>全线性：$Ax \le b$、$Ex = f$</td><td>$A$ 是 $m \times n$ 常量矩阵。注意约束系统本身可能无解（超定方程易无解——三个等式只有唯一解却再要求第四个）</td></tr>
+<tr><td><strong>QP</strong> 二次规划</td><td>$\tfrac{1}{2}x^\mathsf{T}Qx + c^\mathsf{T}x$（$Q$ 半正定）</td><td>线性</td><td>除非特殊说明，QP 的 $Q$ 默认半正定（凸二次规划）；$Q$ 不定则很难解。<strong>QP 设 $Q = 0$ 就是 LP</strong>——QP 包含 LP</td></tr>
+<tr><td><strong>QCQP</strong></td><td>二次</td><td>二次</td><td>可以人工构造出 <strong>NP-hard</strong> 的实例——一般不碰</td></tr>
+<tr><td><strong>SOCP</strong> 二阶锥规划</td><td>线性</td><td>$\|A_i x + b_i\| \le c_i^\mathsf{T}x + d_i$，即 $(A_ix+b_i,\ c_i^\mathsf{T}x+d_i) \in K_i$（二阶锥）</td><td>不等式带"$x$ 的二范数 ≤ 另一个线性式"的固有形式；每个锥维度 $k_i$ 可以不同</td></tr>
+<tr><td><strong>SDP</strong> 半定规划</td><td>线性</td><td>$A_0 + \sum_i x_i A_i \preceq 0$（广义不等式：半负定）</td><td>$A_i$ 是 $k_i \times k_i$ 方阵；"喇叭号"不等式就是半正定/半负定</td></tr>
+<tr><td><strong>一般约束优化</strong></td><td>任意</td><td>任意</td><td>$f, g, h$ 形式任意多变——<strong>最难</strong>，本课第 7 页的 ALM 处理它</td></tr>
+</table></div>
+<p><strong>包含关系</strong>：LP ⊂ QP ⊂ SOCP ⊂ SDP（QP 把 $Q$ 置零退化为 LP；QP 有标准转换成 SOCP 的写法；SOCP 有标准转换成 SDP 的写法）。LP / SOCP / SDP 三类都是线性目标 + 线性等式约束，<strong>唯一差别在不等式的形式</strong>。几何形象：三维里线性不等式的交集是一个<strong>凸多面体</strong>（几个平面的交）；SOCP 是<strong>冰激凌锥</strong>（锥内部与表面都是可行解）；SDP 的变量是矩阵，三维可视化已经很抽象、高维难以想象。</p>
+</section>
+
+<section id="sec3">
+<div class="sec-head"><span class="sec-num">03</span><h2>最坏时间复杂度与选型哲学</h2></div>
+<figure class="p-img"><img src="./06-constrained/assets/l3p7.png" alt="课件：复杂度" loading="lazy"><figcaption>课件 p7-9：内点法的最坏时间复杂度——$l$ 是精度位数（accuracy digits）。</figcaption></figure>
+<p>这四类结构化问题已被研究得很透：<strong>存在多项式时间的内点法（IPM）</strong>，把最优解求到 $l$ 个精度位以内，最坏复杂度（$m$ 约束个数、$n$ 变量维度）：</p>
+<div class="table-wrap"><table>
+<tr><th>问题</th><th>最坏复杂度（$l$ 视为常数）</th><th>说明</th></tr>
+<tr><td>LP</td><td>$n^{3.5}$（关于 $m$：$m^{1.5} n$）</td><td>$n$ 与 $m$ 的增长都重要</td></tr>
+<tr><td>SOCP</td><td>$n^3 + m^{2.5} n + \sum k_i$ 相关项</td><td>$k_i$ 为各锥维度</td></tr>
+<tr><td>SDP</td><td>比 SOCP 多 $\sum k_i^3$ 量级</td><td>复杂度明显上台阶</td></tr>
+</table></div>
+<p><strong>选型原则：能用 LP 解就不用 QP，能用 QP 就不用 SOCP，能用 SOCP 就不用 SDP</strong>——复杂度是逐级增长的。</p>
+<h3>为什么这门课不讲内点法？——走路 vs 飞机</h3>
+<p>IPM 理论复杂度有 guarantee、也被证明复杂度的方法里实用性最高。但<strong>理论复杂度与实际表现是两回事</strong>：走路一定比飞机慢吗？去隔壁超市买东西直接走路就行，犯不着进机场出机场。再如：方法 A 常数 0.1 但复杂度 $n^2$，方法 B 大常数但 $O(\log n)$——研究视角 B 高到不知道哪里去；但实际 $n$ 顶破天是 10 的话，A 完胜。选方法不该选复杂度最低的，<strong>该选最合适的</strong>——这也是 OSQP 这类一阶方法（ADMM）受欢迎的原因：灵活、精度要求不高的问题上够用。</p>
+<p>IPM 的三个特点：① $m, n$ 同量级时约 $\sqrt{m}$ 次迭代（次数少）；② 但<strong>每次迭代</strong>要处理 $(n+m) \times (n+m)$ 大矩阵的计算与求逆——稠密大规模问题（$n + m \sim 10^4$）一次迭代的 $O(n^3)$ 都可能算不完。这正是低维精确算法（下两节）与 ALM（第 7 页）的生存空间。</p>
+<figure class="p-img"><img src="./06-constrained/assets/l3p10.png" alt="课件：近似vs精确" loading="lazy"><figcaption>课件 p10-11：近似算法 vs 精确算法的谱系——单纯形精确但最坏复杂度指数、IPM 多项式但只能近似。</figcaption></figure>
+<p>精确算法的另一个代表是<strong>单纯形法</strong>：精确、practical performance 可接受（GLPK 等知名 LP 库至今大量使用它），但最坏复杂度随问题参数指数增长——只有规模很大时才值得换内点法。</p>
+</section>
+
+<section id="sec4">
+<div class="sec-head"><span class="sec-num">04</span><h2>低维 LP：Seidel 增量算法</h2></div>
+<figure class="p-img"><img src="./06-constrained/assets/l3p14.png" alt="课件：几何解释" loading="lazy"><figcaption>课件 p13-15：低维 LP 的几何——halfspace 的交集是凸多面体，最优解以 $c$ 为法向量的支撑平面刻画。</figcaption></figure>
+<h3>问题设定：为什么"低维"</h3>
+<p>Low dimensional 指<strong>变量维度 $d$ 是个位数</strong>（1-10），但<strong>约束个数 $m$ 可以很大</strong>（一千、一万、一亿都行）。导航规划控制问题正是这个形态：变量维度对应空间维度（二维的车、三维的飞机、含时间约束的四维时空），约束对应"与所有障碍物不碰撞"——障碍物多则约束多。这类问题需要<strong>精确解</strong>且<strong>效率高</strong>。</p>
+<h3>几何刻画</h3>
+<p>每个线性不等式是一个 halfspace，交集是可行域（二维凸 polygon、$d$ 维 convex polytope）。最优解的刻画：找一个以 $c$ 为法向量、经过 $v_{\text{opt}}$ 的平面，它的半空间<strong>恰好包含整个可行域</strong>——$c^\mathsf{T}x \le v_{\text{opt}}$ 是可行域的最优支撑面。最大化 $c^\mathsf{T}x$ = 沿 $c$ 方向投影最远。</p>
+<h3>Seidel 算法（增量式 incremental）</h3>
+<figure class="p-img"><img src="./06-constrained/assets/l3p20.png" alt="课件：Seidel二维" loading="lazy"><figcaption>课件 p19-24：二维 case——active 约束出现时，把旧约束与目标投影到新边界上，降一维递归。</figcaption></figure>
+<p><strong>基座：一维 LP，$O(n)$ 精确解</strong>——维护区间 $[\ell, r]$，逐个约束收窄（左端点/右端点），发现 $\ell \gt r$ 即 infeasible；否则三种情况判别最优点（原点在区间内 → 解为 0；否则取近端）。</p>
+<p><strong>二维的增量步骤</strong>：假设已有前 $i-1$ 个约束的最优解 $v_{i-1}$，加入新半空间 $h_i$：</p>
+<div class="pt-list">
+<li><span>$v_{i-1} \in h_i$：$h_i$ inactive——$v_i = v_{i-1}$，一步完成</span></li>
+<li><span>$v_{i-1} \notin h_i$：$h_i$ active——<strong>新最优解一定在 $h_i$ 的边界上</strong>（否则悖论：若不在边界上说明 $h_i$ inactive，$v_{i-1}$ 就应该仍然最优——矛盾）。此时把目标系数 $c$ 与所有旧约束<strong>投影到 $h_i$ 的边界直线上</strong>（二维降为一维数轴：$c$ 投影成一个标量系数、每个半空间投影成一段区间），调一维 LP 解出 $v_i$，再反投影回二维</span></li>
+</div>
+<p><strong>$d$ 维推广</strong>：active 时投影到边界（$d-1$ 维）<strong>递归</strong>求解，逐层降维直到一维。配合<strong>随机化约束顺序</strong>（randomized 是复杂度的 randomize，不是探索策略的），达到<strong>期望线性时间</strong>——这正是"用随机化降低精确算法复杂度"的经典案例（reading list 第二本）。应用见课件 p27（导航中的碰撞检测类问题）。</p>
+</section>
+
+<section id="sec5">
+<div class="sec-head"><span class="sec-num">05</span><h2>低维严格凸 QP：minimum norm 转化</h2></div>
+<figure class="p-img"><img src="./06-constrained/assets/l3p30.png" alt="课件：低维QP" loading="lazy"><figcaption>课件 p29-30：严格凸低维 QP 没有现成方案——先转化为凸多面体内离原点最近的点。</figcaption></figure>
+<p>问题：$\min \tfrac{1}{2}x^\mathsf{T}M_Q x + c_Q^\mathsf{T}x \ \text{s.t.}\ A_Qx \le b_Q$，其中 $M_Q$ <strong>严格正定</strong>对称（不能负定、不定、半正定——严格凸），$x$ 低维、$m$ 很大。要<strong>精确解</strong>，不是数值迭代的近似。这<strong>没有现成方案</strong>，做法分两步：</p>
+<h3>第一步：把椭圆等高线变成圆——Cholesky 变量替换</h3>
+<p>$M_Q$ 低维严格正定，Cholesky 分解 $M_Q = L_Q L_Q^\mathsf{T}$ 很快（三角阵的逆回代也快）。令 $x = L_Q^{-\mathsf{T}} y$，代入目标整理成：</p>
+$$\min_y \ \tfrac{1}{2}\|y\|^2 \ \text{s.t.}\ Ey \le f$$
+<p>其中 $E = A_Q L_Q^{-\mathsf{T}}$、$f$ 相应变化——每个约束行过一遍即可解析算出（$O(mn)$，$m$ 大也只要逐行处理）。几何意义：<strong>椭圆等高线的 QP 变成了圆等高线的 minimum norm problem</strong>——在凸多面体里找<strong>离原点最近的点</strong>。变换可逆（$M_Q$ 严格正定保证 $L_Q$ 可逆），解出 $y^\star$ 后映回 $x^\star$。</p>
+<h3>第二步：minimum norm 的增量精确算法</h3>
+<figure class="p-img"><img src="./06-constrained/assets/l3p38.png" alt="课件：d维minimum norm" loading="lazy"><figcaption>课件 p31-39：一维三分判别、二维投影、$d$ 维递归——与 Seidel 同构的增量式精确算法。</figcaption></figure>
+<div class="pt-list">
+<li><span><strong>一维</strong>：维护区间 $[\ell, r]$（同 Seidel）；三分判别——$0 \in [\ell, r]$ 解为 0（原点本身可行且最近）；否则取离原点近的端点</span></li>
+<li><span><strong>二维</strong>：增量加入半空间；当前解 $v$ 违反新约束时，新最优解在边界上——把<strong>原点正投影到边界上</strong>作为新的低维原点，旧约束投影到边界成为一维区间，解一维 minimum norm 后反投影还原。注意两种情形：原点投影落在可行区间内 → 最优解就是投影点本身；否则取区间近端点</span></li>
+<li><span><strong>$d$ 维</strong>：同样的递归——active 时投影到约束边界降一维，直到一维基座。同样配合随机化达到期望线性复杂度</span></li>
+</div>
+<p>至此，低维 LP 与低维严格凸 QP 都有了"约束多、维度低、精确解、线性时间"的算法——这正是导航与规划控制里高频小问题（每个控制周期都要解）需要的求解器形态。一般形式（$f, g, h$ 任意）的约束优化怎么办？——下一页的序列无约束化与 PHR 增广拉格朗日。</p>
+</section>
+
+<div class="summary-grid">
+<div class="sum-card"><h3>本页要点</h3><p>约束优化五要素与 active/inactive 二分直觉；分类谱系 LP ⊂ QP ⊂ SOCP ⊂ SDP（唯一差别在不等式形式，几何：多面体 / 冰激凌锥 / 矩阵锥）；QCQP 可 NP-hard；IPM 复杂度逐级上台阶——能用低阶就不用高阶；选型哲学"走路 vs 飞机"——选最合适的不选复杂度最低的；Seidel 低维 LP（incremental + active 投影降维 + 随机化期望线性）；低维严格凸 QP = Cholesky 变换 → minimum norm → 同构的投影递归精确算法。</p></div>
+<div class="sum-card"><h3>下一页</h3><p>第 7 页 · 序列无约束化与增广拉格朗日——KKT 条件、PHR 方法与机器人三大应用 + 锥扩展。</p></div>
+<div class="sum-card"><h3>贯穿线索</h3><p>本页"active 约束决定最优解位置"的直觉在第 7 页 KKT 条件里公式化；低维精确算法思想（降维 + 递归）是计算几何与优化结合的范例。</p></div>
+</div>
+
+
+</section></main>
+<header class="hero"><div class="container"><div class="kicker">07 · 机器人中的数值优化</div><h1>序列无约束化与增广拉格朗日：KKT、PHR、三大应用与锥规划</h1><p class="sub">SUMT 三法与条件数爆炸 · KKT 四条件与三残差 · PHR 增广拉格朗日的"双驱动"精髓 · 控制分配 / 碰撞距离 / NMPC · 锥规划一瞥与半光滑牛顿 · TOPP 时间最优参数化 —— EI75 第 3 讲后半 + 第 4 讲</p><div class="badges"><span class="badge">汪哲培 主讲</span><span class="badge">9 视频 · 课件 L3 p41-85 + L4 p3-51</span><span class="badge">含动图验证</span></div></div></header>
+<main class="container has-math"><section>
+
+
+
+<section id="sec1">
+<div class="sec-head"><span class="sec-num">01</span><h2>为什么要把约束问题变成无约束问题</h2></div>
+<p>第 6 页我们处理了两类结构很好的约束问题：低维 LP 与低维严格凸 QP 都有线性时间精确算法。但机器人里更常见的是<strong>一般形式</strong>的约束优化：</p>
+$$\min_{x}\ f(x) \quad \text{s.t.}\quad g(x) \le 0,\ \ h(x) = 0$$
+<p>其中 $f, g, h$ 形式任意——没有现成的低维结构可以利用。这一页的核心思想是<strong>序列无约束化（sequential unconstrained minimization，SUMT）</strong>：把约束问题改造成一连串<strong>无约束问题</strong>，然后用第 3-5 页的整套货架（梯度法、牛顿法、BFGS、L-BFGS、CG）逐个击破。约束信息不丢，而是<strong>折算成目标函数里的惩罚或障碍</strong>。</p>
+<p>这条路线的三个关键词：</p>
+<div class="pt-list">
+<li><span><strong>罚函数（penalty）</strong>：违反约束就在目标函数里"罚款"，罚得越狠越接近真解——从可行域外侧逼近</span></li>
+<li><span><strong>障碍函数（barrier）</strong>：靠近约束边界就"筑墙"，从可行域<strong>内侧</strong>逼近</span></li>
+<li><span><strong>拉格朗日 / 增广拉格朗日</strong>：不硬罚，而是估计每个约束的"影子价格"（对偶变量），配合适度罚项——本页主角 PHR 方法</span></li>
+</div>
+<p>整页的叙事线：<strong>SUMT 三法好用但有致命缺陷（条件数爆炸）→ KKT 条件告诉我们最优解长什么样 → PHR 用对偶更新根治缺陷 → 三个机器人应用落地 → 锥规划把这套思想推广到 LP/SOCP/SDP 统一框架 → TOPP 是它最漂亮的应用之一</strong>。</p>
+</section>
+
+<section id="sec2">
+<div class="sec-head"><span class="sec-num">02</span><h2>SUMT 三法：二次罚、L1 精确罚、障碍函数</h2></div>
+<h3>二次罚函数（quadratic penalty）</h3>
+<p>把约束折进目标：</p>
+$$\min_x\ \ f(x) + \frac{\sigma}{2}\big\|h(x)\big\|^2 + \frac{\sigma}{2}\big\|\max\big(g(x), 0\big)\big\|^2$$
+<p>$\sigma \gt 0$ 是罚参数。$h(x) = 0$ 时不罚、偏离越多罚越重；不等式用 hinge 函数 $\max(g,0)$——只罚违反部分。当 $\sigma \to \infty$，罚问题解 $x(\sigma)$ 收敛到原问题解。<strong>每一轮</strong>固定一个 $\sigma$，解一个无约束子问题，再把 $\sigma$ 增大十倍进入下一轮——这就是"序列"的含义。</p>
+<h3>L1 精确罚函数（exact penalty）</h3>
+<p>把二次罚换成 L1 罚：</p>
+$$\min_x\ \ f(x) + \sigma\big\|\max(g(x), 0)\big\|_1 + \sigma\big\|h(x)\big\|_1$$
+<p>它的王牌性质是<strong>精确性（exactness）</strong>：$\sigma$ 只要大到某个<strong>有限值</strong>，罚问题的解就<strong>恰好</strong>是原问题的解——不需要 $\sigma \to \infty$。代价：目标函数<strong>非光滑</strong>（hinge 和绝对值在约束边界处不可导），只能用第 4 页讲过的非光滑技术处理。</p>
+<h3>障碍函数（barrier）</h3>
+<p>从可行域<strong>内部</strong>逼近：把不等式约束换成"越靠近边界越大的墙"：</p>
+$$\min_x\ \ f(x) + \sigma\big(-\log(-g(x))\big) \quad\text{（log 障碍）}\qquad \text{或}\quad f(x) + \sigma\Big(\frac{1}{-g(x)} + \log(-g(x))\Big)\ \text{等变体（inverse / exponential）}$$
+<p>解从可行域内部出发，随障碍权重 $\sigma \to 0$（或倒数增大）逼近边界上的最优解——内点法（IPM）正是 barrier 思想的系统化。</p>
+<h3>共同缺陷：条件数爆炸</h3>
+<div class="editor-note"><span class="en-tag">整理者注</span><p>字幕原文把"步长参数"误听为"掏/套"，又把 Hessian 误听成"hasn't"，以下按课件校正。</p></div>
+<p>三法共同的问题：随着 $\sigma$ 增大（或障碍权重变化），罚项/障碍项的曲率压倒目标函数本身的曲率，子问题的 <strong>Hessian 条件数爆炸</strong>——第 2 页讲过 $\kappa$ 大时一阶方法步履维艰（见该页动图）。把外层循环拆成"每轮解一个子问题"的 sequential 策略只是<strong>缓解</strong>（每轮不必把病态子问题解到底），并不<strong>根治</strong>。根治之道要先弄清楚"最优解的验收标准是什么"——KKT 条件。</p>
+
+<figure class="p-img"><img src="./07-alm/assets/demo-shots/opt7.png" alt="动图 opt7" loading="lazy"><figcaption>动图 opt7（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+</section>
+
+<section id="sec3">
+<div class="sec-head"><span class="sec-num">03</span><h2>KKT 条件：约束最优性的验收标准</h2></div>
+<p>KKT（Karush-Kuhn-Tucker）条件回答一个问题：<strong>一个可行点 $x^\star$ 是不是（局部）最优解</strong>——相当于无约束情形"$\nabla f = 0$"在约束世界的推广。对每个不等式约束 $g_i(x) \le 0$ 配一个<strong>对偶变量</strong>（乘子）$u_i \ge 0$，每个等式约束 $h_j(x) = 0$ 配一个 $\lambda_j$，则最优解须满足四条：</p>
+<div class="pt-list">
+<li><span><strong>原始可行性（primal feasibility）</strong>：$g(x^\star) \le 0$、$h(x^\star) = 0$——解必须可行，这是底线</span></li>
+<li><span><strong>对偶可行性（dual feasibility）</strong>：$u_i \ge 0$——乘子的符号有物理意义，"罚款只能罚不能奖"</span></li>
+<li><span><strong>互补松弛（complementary slackness）</strong>：$u_i\, g_i(x^\star) = 0$——<strong>约束 inactive（松弛）则对应乘子必为零</strong>；只有顶在边界上的 active 约束才允许有非零乘子。"要么起作用、要么零工资"</span></li>
+<li><span><strong>平稳性（stationarity）</strong>：$\nabla f(x^\star) + \sum_i u_i \nabla g_i(x^\star) + \sum_j \lambda_j \nabla h_j(x^\star) = 0$——目标梯度可以被约束梯度<strong>线性表出</strong>。直觉：在最优点处，"想继续下降的目标梯度"被各 active 约束的"反顶力"精确抵消，乘子 $u_i$ 正是各反顶力的<strong>比例（开关）</strong></span></li>
+</div>
+<h3>退化情形要小心</h3>
+<p>四条件是"必要条件"；在约束梯度<strong>线性相关（退化 degenerate）</strong>、或约束规范（LICQ 等）不成立时，KKT 乘子可能不唯一甚至不存在——判读 KKT 解时要检查约束规范。互补松弛还提供了一个常用论证：若 $g_i(x^\star) \lt 0$（严格松弛），则 $u_i = 0$，该约束在平稳性里<strong>消失</strong>——最优解"看不见"它。</p>
+<h3>KKT residual：可计算的停机准则</h3>
+<p>数值算法没法验证"精确为零"，于是把 KKT 四条件折算成三个<strong>残差（residual）</strong>：</p>
+$$r_{\text{pri}} = \big\|\max(g,0)\big\| + \|h\|, \qquad r_{\text{comp}} = \big\|u \odot g\big\|, \qquad r_{\text{stat}} = \big\|\nabla f + \nabla g\, u + \nabla h\, \lambda\big\|$$
+<p>取三者最大值作为<strong>最优性度量</strong>：$\max(r_{\text{pri}}, r_{\text{comp}}, r_{\text{stat}}) \lt \epsilon$ 即认为收敛。第 9 节锥 ALM 的停机准则就是它的锥版本——KKT residual 是贯穿约束优化算法的"质检仪"。</p>
+</section>
+
+<section id="sec4">
+<div class="sec-head"><span class="sec-num">04</span><h2>PHR 增广拉格朗日：双驱动的精髓</h2></div>
+<h3>从拉格朗日函数说起</h3>
+<p>经典拉格朗日方法构造 $L(x, u, \lambda) = f(x) + u^\mathsf{T} g(x) + \lambda^\mathsf{T} h(x)$，交替做"固定 $u,\lambda$ 对 $x$ 求最小、再对 $u,\lambda$ 做上升"。理论很美，实践有一个坑：<strong>外层的 min-max 映射不连续</strong>（对偶函数往往是凹但非光滑的），对偶上升的步长极难选——一阶对偶上升经常振荡、收敛很慢。</p>
+<h3>PHR 的手术：给对偶变量加 proximal 项</h3>
+<p>PHR（Powell-Hestenes-Rockafellar）的做法：不直接跳到新的乘子，而是要求新乘子<strong>别离当前乘子太远</strong>。把它写成 min-max 形式后在 $\lambda$ 一侧加二次正则（proximal 项）：</p>
+$$\max_{\lambda}\ \min_x\ \Big\{ f(x) + \lambda^\mathsf{T} h(x) + \frac{\rho}{2}\big\|\lambda - \bar\lambda\big\|^2 \Big\}$$
+<p>关键观察：加了 proximal 项后，<strong>内层对 $\lambda$ 的最大化有解析解</strong>——对 $\lambda$ 求导置零得 $\lambda^\star = \bar\lambda - h(x)/\rho$，代回去整理，问题等价于解一个<strong>无约束</strong>子问题：</p>
+$$\min_x\ \ f(x) + \bar\lambda^\mathsf{T} h(x) + \frac{\rho}{2}\big\|h(x)\big\|^2$$
+<p>形式上正是"拉格朗日 + 二次罚"——所以叫<strong>增广</strong>拉格朗日。不等式约束对应地用 hinge：$\max(g(x) + u/\rho,\ 0)$ 类的投影形式（第 9 节的锥版本会再次见到这个结构）。</p>
+<h3>双驱动：增大 $\rho$，还是固定 $\rho$ 更新 $\bar\lambda$？</h3>
+<p>收敛有两条路：① 像二次罚那样<strong>增大 $\rho$</strong>——仍会病态；② <strong>固定 $\rho$，靠每轮外层更新 $\bar\lambda \leftarrow \bar\lambda + \rho\, h(x)$（投影式更新）</strong>推动收敛。理论保证固定 $\rho$ 即可收敛，且收敛速率对 $\rho$ 的依赖远好于纯罚法。这就是 PHR 的<strong>精髓</strong>：</p>
+<div class="pt-list">
+<li><span><strong>罚参数管"曲率"</strong>：$\rho$ 固定在一个中等大小（如 1），子问题条件数受控，可用第 3-5 页任何无约束方法求解</span></li>
+<li><span><strong>对偶变量管"位置"</strong>：$\bar\lambda$ 逐轮移动，把子问题的解一点点引到约束边界上</span></li>
+<li><span><strong>协同</strong>：$\rho$ 太小时子问题解偏离约束太远（需要多轮 $\lambda$ 更新），$\rho$ 太大条件数上升——工程上取折中，或温和地让 $\rho \leftarrow \min((1+\gamma)\rho, \beta)$ 缓增</span></li>
+</div>
+<div class="editor-note"><span class="en-tag">整理者注</span><p>字幕里 "五 java" 为 Uzawa（对偶上升经典框架）的误听；PHR 的对偶更新本质上是 Uzawa 型乘子迭代，但增广项使其对 $\rho$ 不再敏感。</p></div>
+<p>把上面板动图和下面板对比着看：PHR 让"$\sigma$ 爆炸"这颗雷被拆掉了——罚参数管曲率、对偶管位置、各司其职。</p>
+</section>
+
+<section id="sec5">
+<div class="sec-head"><span class="sec-num">05</span><h2>应用一：控制分配（十万赫兹的 QP）</h2></div>
+<p>多旋翼 / 过驱动飞行器的<strong>控制分配（control allocation）</strong>：混控矩阵把"期望力矩"分给各个电机/舵面，但每个执行器有物理上下限。增量式写法把它变成一个<strong>严格凸、低维</strong>的 QP：以旋翼 $i$ 为例，把"当前转速平方 $\bar\omega_i^2$ 之上的余量"作为决策变量 $\mu_i = \omega_i^2 - \bar\omega_i^2$，目标是最小化相对巡航点的偏移（省电、平滑），约束是转速的物理上下限与力矩跟踪要求。</p>
+<div class="pt-list">
+<li><span><strong>严格凸低维</strong>：决策变量个数 = 执行器个数（旋翼 4-8 个），可用第 6 页的低维精确算法或任意 QP 求解器</span></li>
+<li><span><strong>炸桨容错（rotor failure）</strong>：某个旋翼损坏时，把它的约束上下限设为 $\eta = 0$（功率为零），同一个 QP 自动把控制量重新分配给剩余执行器——<strong>故障重构不需要换算法，只改约束边界</strong></span></li>
+<li><span><strong>频率要求</strong>：控制分配跑在飞控最内层，机载实现要求 $10^{-5}\,\text{s}$ 级（即十万赫兹）的单次求解——这正是"低维 + 精确 + 线性时间"算法的用武之地</span></li>
+</div>
+</section>
+
+<section id="sec6">
+<div class="sec-head"><span class="sec-num">06</span><h2>应用二：碰撞距离计算（H 表达 vs V 表达）</h2></div>
+<p>轨迹优化与碰撞检测的基础操作是算"点到障碍物的<strong>带符号距离</strong>"——很多距离函数（如 GJK、SDF 的凸代理）底层都是一个约束 QP/LP。几何体的表达分两派，导出的优化问题截然不同：</p>
+<h3>H 表达（halfspace 表达）：凸多面体 = 一堆半空间</h3>
+<p>几何体由平面/半空间交出（$\{x : a_i^\mathsf{T}x \le b_i\}$）。求该多面体上离原点（或某参考点）最近的点 = <strong>minimum norm problem</strong>：</p>
+$$\min_x\ \tfrac{1}{2}\|x\|^2 \quad \text{s.t.}\quad A x \le b$$
+<p>两件好事：① 目标严格凸；② 约束里有<strong>冗余平面</strong>（多个半空间描述同一个面）也<strong>无碍</strong>——minimum norm 的解不受冗余约束影响。这正落在第 6 页低维严格凸 QP 的算法上。</p>
+<h3>V 表达（vertex 表达）：凸包 = 一堆顶点的组合</h3>
+<p>几何体由顶点列表给出（多面体 = 顶点的凸包）。两种处理：</p>
+<div class="pt-list">
+<li><span><strong>重心坐标 QP</strong>：最近点写成顶点的凸组合 $x = V \alpha$（$\alpha \ge 0$、$\sum \alpha = 1$），$\min \|V\alpha - p\|^2$ 是 QP——但它是<strong>非严格凸、维度=顶点数</strong>的 QP，大规模顶点时不占优</span></li>
+<li><span><strong>分离平面 LP（推荐）</strong>：两凸体不相交 ⟺ 存在分离平面 $\max_{v_1 \in C_1} \|v_1\| \le \min$-side。用变量替换 $z = y / \|y\|^2$ 把非线性目标<strong>变换成线性</strong>，最终化成一个 LP——直接套第 6 页 Seidel 算法，期望线性时间</span></li>
+</div>
+<div class="editor-note"><span class="en-tag">整理者注</span><p>字幕 "app graph" 为 epigraph（上图函数）的误听——分离平面法正是通过 epigraph 变量把 $\max\|y\|$ 目标线性化的。</p></div>
+</section>
+
+<section id="sec7">
+<div class="sec-head"><span class="sec-num">07</span><h2>应用三：NMPC 与 compact form</h2></div>
+<p><strong>非线性模型预测控制（NMPC）</strong>：滚动时域里解"未来 $N$ 步的最优控制序列"。以差速小车/自行车的 <strong>bicycle model</strong> 为例，状态 $x = (p_x, p_y, \phi, v)$、控制 $u = (a, \delta)$：</p>
+$$\dot p_x = v\cos\phi, \quad \dot p_y = v\sin\phi, \quad \dot\phi = v \tan\delta / L, \quad \dot v = a$$
+<p>时间离散化后（如 RK 积分），动力学是决策变量（状态轨迹 + 控制）的<strong>等式约束</strong>，速度上下限、前轮转角界、避障不等式是<strong>不等式约束</strong>，目标 = 跟踪误差 + 控制量罚——一个（稀疏）QP/NLP。两种写法：</p>
+<div class="pt-list">
+<li><span><strong>完整写法</strong>：变量 $= (x_0,\dots,x_N, u_0,\dots,u_{N-1})$，动力学 $x_{k+1} = f(x_k, u_k)$ 作为一串等式约束——变量多、带等式</span></li>
+<li><span><strong>compact form（紧凑形）</strong>：用动力学递推把 $x_k$ <strong>全部消去</strong>，只留控制 $u$ 作为决策变量——等式约束消失，目标与不等式都变成 $u$ 的复合函数。问题规模骤减，但雅可比变稠密——权衡在于<strong>求解器更新结构</strong>。这一"消等式约束"的技巧在任何带动力学的优化（轨迹优化、MPC）里都会反复出现</span></li>
+</div>
+<p>MPC 每个控制周期都要解一次这个 QP——它和控制分配（第 5 节）一起构成了机载优化栈的高频层；更一般的非线性版本则交给本页的 ALM 机制或 SQP。</p>
+</section>
+
+<section id="sec8">
+<div class="sec-head"><span class="sec-num">08</span><h2>锥规划一瞥：对称锥与统一框架</h2></div>
+<p>第 6 页见过 LP ⊂ QP ⊂ SOCP ⊂ SDP 的谱系。这一节把三类的"不等式"统一成<strong>锥约束</strong> $x \in \mathcal{K}$，从而让一套算法（锥 ALM，第 9 节）通吃 LP / SOCP / SDP。</p>
+<figure class="p-img"><img src="./07-alm/assets/l4p4.png" alt="课件：锥的几何" loading="lazy"><figcaption>课件 p4：pointed cone 的两条定义——conic（$a \in \mathcal{K}, \lambda \ge 0 \Rightarrow \lambda a \in \mathcal{K}$）与 pointed（$a$ 与 $-a$ 不能同时在锥里）；右图双锥违反 pointed。</figcaption></figure>
+<p><strong>锥</strong>形似子空间，但系数限制为 $\lambda \ge 0$——这是与子空间的本质差别（子空间允许负系数，故"双向都包含"，不 pointed）。常用三大 pointed convex cone：</p>
+<figure class="p-img"><img src="./07-alm/assets/l4p8.png" alt="课件：三大常用锥" loading="lazy"><figcaption>课件 p8：非负象限 $\mathbb{R}^n_{\ge 0}$（LP）、二阶锥 $\mathcal{Q}^n$（SOCP）、半正定锥 $\mathcal{S}^n_{\ge 0}$（SDP）——向量经 mat(·) 重排成对称矩阵后要求 $z^\mathsf{T}\text{mat}(x)z \ge 0$ 对一切 $z$ 成立。</figcaption></figure>
+<figure class="p-img"><img src="./07-alm/assets/l4p10.png" alt="课件：二阶锥的仿射表示" loading="lazy"><figcaption>课件 p10：仿射变换后的锥约束 $(c^\mathsf{T}x + d,\ Ax + b) \in \mathcal{Q}^n$ 即 SOCP 的标准形 $\|Ax + b\|_2 \le c^\mathsf{T}x + d$。</figcaption></figure>
+<h3>对称锥： cone of squares</h3>
+<figure class="p-img"><img src="./07-alm/assets/l4p13.png" alt="课件：对称锥" loading="lazy"><figcaption>课件 p13：对称锥 ⟺ 某种乘法 $\circ$ 下的"平方锥" $\{x^2\}$；乘法须满足双线性、交换、幂结合、内积自洽四性质——$(\mathbb{R}^n, \circ)$ 构成 Euclidean Jordan 代数。</figcaption></figure>
+<p>三大锥恰好都是（各自乘法下的）<strong>对称锥</strong>：非负象限对应逐元素乘、二阶锥对应 Jordan 乘、PSD 锥对应矩阵乘 $X^2$。这让"约束由对称锥构成"的问题可以在<strong>一个代数框架里统一研究</strong>——谱分解、投影、乘法逆都有统一公式。</p>
+<h3>Representability：谱系内部的互相翻译</h3>
+<figure class="p-img"><img src="./07-alm/assets/l4p20.png" alt="课件：representability" loading="lazy"><figcaption>课件 p20：LP 可写成 $Q=0$ 的 QP；QP 经分解 $Q = 2H^\mathsf{T}H$、引入 epigraph 变量 $t$ 写成 SOCP（$\|Hx + c\|_2 \le t$）。谱系逐级包含的"具体翻译公式"。</figcaption></figure>
+</section>
+
+<section id="sec9">
+<div class="sec-head"><span class="sec-num">09</span><h2>锥 ALM 与半光滑牛顿</h2></div>
+<h3>为什么不能把普通 ALM 硬套在锥约束上？</h3>
+<figure class="p-img"><img src="./07-alm/assets/l4p27.png" alt="课件：为什么需要锥 ALM" loading="lazy"><figcaption>课件 p27：对二阶锥约束，直接写 $g(x) = \|x_1\|_2 - x_0$ 得到的增广项<strong>非光滑</strong>（左图黄圈处折痕）；写成 $g = (x_1^\mathsf{T}x_1 - x_0^2,\ -x_0)$ 得到的增广项<strong>非凸</strong>（右图）——两条路都 ❌。</figcaption></figure>
+<p>我们的问题是<strong>凸问题</strong>，因此要求增广项<strong>既凸又至少一阶可导</strong>——但上面两种自然的 $g$ 写法一个牺牲光滑、一个牺牲凸。出路：别把锥约束压成标量不等式，<strong>直接对锥操作</strong>——用锥上的投影定义增广项。</p>
+<h3>锥投影：谱分解给出闭式解</h3>
+<figure class="p-img"><img src="./07-alm/assets/l4p30.png" alt="课件：锥投影" loading="lazy"><figcaption>课件 p30：$P_{\mathcal{K}}(v) = \arg\min_{x \in \mathcal{K}} \|v - x\|^2$——求锥上离 $v$ 最近的点；由谱分解的正交性，$P_{\mathcal{K}}(\sum \lambda_i q_i) = \sum \max(\lambda_i, 0)\, q_i$——把特征值截断即可。</figcaption></figure>
+<h3>锥 ALM：原始下降 + 对偶上升</h3>
+<figure class="p-img"><img src="./07-alm/assets/l4p35.png" alt="课件：锥 ALM" loading="lazy"><figcaption>课件 p35：对称锥规划的增广拉格朗日 $\mathcal{L}_\rho$——等式约束部分同第 4 节，锥约束部分用投影 $P_{\mathcal{K}_i}$ 构造；迭代 = 内层 $x$ 最小化 + $\lambda$ 上升 + $\mu_i \leftarrow P_{\mathcal{K}_i}(\mu_i/\rho - A_i x - b_i)\cdot\rho$ 投影更新 + $\rho$ 温和增大。参数建议 $\rho_{\text{ini}} = 1$、$\gamma = 1$、$\beta = 10^3$；停机看三残差（KKT residual 的锥版）。</figcaption></figure>
+<h3>子问题是非光滑的——半光滑牛顿上场</h3>
+<p>内层子问题虽然凸、但目标里有投影 $P_{\mathcal{K}}$（hinge 型），<strong>梯度不光滑</strong>：最优解很可能恰好落在梯度的非光滑区域——普通阻尼牛顿（第 3 页）在这种点上无从取 Hessian。看看梯度曲面就明白了：</p>
+<figure class="p-img"><img src="./07-alm/assets/l4p37.png" alt="课件：半光滑牛顿动机" loading="lazy"><figcaption>课件 p37：锥 ALM 子问题的梯度 $\nabla_x \mathcal{L}_1$ 在 $x = 0$ 附近出现"折皱"——最优解恰落在非光滑区（右图黄圈），牛顿法需要新的武器。</figcaption></figure>
+<figure class="p-img"><img src="./07-alm/assets/l4p40.png" alt="课件：半光滑牛顿" loading="lazy"><figcaption>课件 p40：半光滑牛顿迭代 $x^{k+1} = x^k - J(x^k)^{-1} F(x^k)$，$J \in \partial_B F$ 取广义 Jacobian；梯度强半光滑（分段 $C^2$）时获得<strong>局部超线性 / 二次收敛</strong>。实用步：$(H + \epsilon I)d = -g$，$\epsilon = \min(1, \|g\|_\infty)/10$。</figcaption></figure>
+<p>半光滑牛顿 = 牛顿法对非光滑函数的推广：Hessian 换成 B-次微分 $\partial_B$ 里的任意一个广义 Jacobian。锥 ALM 的子问题梯度是<strong>分段 $C^2$</strong> 的，故强半光滑成立——半光滑牛顿内层享有局部二次收敛。这套"锥 ALM 外层 + 半光滑牛顿内层"的组合拳的代表作是<strong>SDPNAL</strong>（孙德锋 等），能解大规模 SDP——理论半光滑、工程也过硬的少见范例。</p>
+<div class="editor-note"><span class="en-tag">整理者注</span><p>字幕中"孙德峰 / 孙泽峰"均为<strong>孙德锋</strong>（SDPNAL 作者，新加坡国立大学）的误听。</p></div>
+</section>
+
+<section id="sec10">
+<div class="sec-head"><span class="sec-num">10</span><h2>TOPP：时间最优路径参数化</h2></div>
+<p>本讲压轴应用：<strong>时间最优路径参数化（Time-Optimal Path Parameterization, TOPP）</strong>——几何规划模块已经给出一条空间路径 $q(s)$（$s$ 为弧长），TOPP 在这条路径上生成<strong>时间分配</strong>（每个 $s$ 处走多快），使走完全程的时间最短，同时满足速度/加速度/力矩等物理约束。无人机穿林、机械臂高速轨迹都靠它。</p>
+<figure class="p-img"><img src="./07-alm/assets/l4p43.png" alt="课件：TOPP 问题设定" loading="lazy"><figcaption>课件 p43：路径 $q(s)$ 由弧长参数 $s$ 给出；TOPP = 在给定光滑路径上生成时间曲线（temporal profiles），总时长尽量短。</figcaption></figure>
+<h3>核心技巧：用 $\dot s^2$ 做变量，时间被"开除"出问题</h3>
+<figure class="p-img"><img src="./07-alm/assets/l4p44.png" alt="课件：TOPP 公式化" loading="lazy"><figcaption>课件 p44：定义 $a(s) = \ddot{s}$、$b(s) = (\dot{s})^2$。选择 $b$ 的原因：匀加速运动公式 $v_s^2 - v_0^2 = 2as$ 表明"距离参数化速度的平方"对二阶导是<strong>线性</strong>的——$b'(s) = 2a(s)$。总时长 $T = \int_0^L \frac{1}{\sqrt{b(s)}}\,\mathrm{d}s$。</figcaption></figure>
+<p>真正的速度是 $\|q'(s)\|\dot s$、加速度由 $q''(s)\dot s^2 + q'(s)\ddot s$ 给出——把它们写成 $b$ 与 $a$ 的函数后，速度上限、加速度上限的约束全部变成 $a(s), b(s)$ 的<strong>线性（仿射）约束</strong>；目标 $T = \int 1/\sqrt{b}$ 是 $b$ 的凸函数。整个 TOPP 是关于<strong>函数变量</strong> $a(\cdot), b(\cdot)$ 的<strong>凸规划</strong>——时间耦合被 $b(s) = \dot s^2$ 这一个变量替换彻底化解。</p>
+<h3>离散化为 SOCP</h3>
+<figure class="p-img"><img src="./07-alm/assets/l4p46.png" alt="课件：TOPP 离散化" loading="lazy"><figcaption>课件 p46：离散化——$a(s)$ 分段常数、$b(s)$ 分段线性（$b^{k+1} - b^k = 2a^k (s^{k+1} - s^k)$）；目标 $\sum 2(s^{k+1}-s^k)/(\sqrt{b^{k+1}} + \sqrt{b^k})$，速度/加速度界逐点线性化；目标经 epigraph + 二阶锥变换后，整个问题成为标准 SOCP。</figcaption></figure>
+<p>注意目标函数 $\sum \frac{2(s^{k+1}-s^k)}{\sqrt{b^{k+1}} + \sqrt{b^k}}$ 表面看不像锥约束，但它能经变量替换写成二阶锥（"目标进锥"的标准操作，同课件 p20 的 QP→SOCP 翻译）。于是 TOPP 一步跨进第 6 页建立的 SOCP 软件生态：</p>
+<figure class="p-img"><img src="./07-alm/assets/l4p47.png" alt="课件：TOPP 应用" loading="lazy"><figcaption>课件 p47：TOPP 为飞行机器人沿给定光滑路径生成时间最优轨迹——路径来自前端几何规划，TOPP 是后端的"节拍器"。</figcaption></figure>
+<p>机械臂版本同理由 Verscheure 等 2009 年的经典论文奠定（$b(s)$ 框架 + 凸优化）。TOPP 的启示：<strong>好的变量替换能把"带时间动力学的非凸问题"变成"纯空间的凸问题"</strong>——与前几页的 Cholesky 变量替换、分离平面 $z = y/\|y\|^2$ 替换一脉相承：优化算法是通用的，建模变换才是点石成金的那一步。</p>
+</section>
+
+<div class="summary-grid">
+<div class="sum-card"><h3>本页要点</h3><p>SUMT 三法（二次罚 σ→∞ / L1 精确罚有限 σ / 障碍函数内侧逼近）共同缺陷是子问题条件数爆炸；KKT 四条件（可行、对偶 u≥0、互补松弛 inactive⇒u=0、平稳）+ 三残差取 max 是可计算的验收仪；PHR 的精髓是"双驱动"——固定 ρ 管曲率、对偶更新 λ̄ 管位置；三大应用：控制分配（增量 μᵢ 严格凸低维 QP + 炸桨容错 + 1e-5 s）、碰撞距离（H 表达 minimum norm QP 冗余无碍 / V 表达分离平面→变换→LP）、NMPC compact form 消等式约束；锥规划统一 LP/SOCP/SDP，锥 ALM（投影增广项 + 原始下降对偶上升）+ 半光滑牛顿（强半光滑⇒局部二次收敛，SDPNAL）通吃；TOPP 用 b(s)=ṡ² 把时间开除出问题，函数变量凸规划离散为 SOCP。</p></div>
+<div class="sum-card"><h3>下一页</h3><p>第 8 页 · 工程实践与大作业——平滑技巧、伴随敏感性、线性求解器与软件资源。</p></div>
+<div class="sum-card"><h3>贯穿线索</h3><p>第 2 页的条件数 κ 在本页化身 SUMT 的"死穴"、又在 PHR 里被"固定 ρ"驯服；第 6 页的 SOCP 与 Seidel LP 在本页分别接住 TOPP 与分离平面碰撞检测；投影 P_K 是 hinge 函数在锥世界的推广。</p></div>
+</div>
+
+
+</section></main>
+<header class="hero"><div class="container"><div class="kicker">08 · 机器人中的数值优化</div><h1>工程实践与大作业：平滑技巧、伴随敏感性与线性求解器</h1><p class="sub">inf-convolution 与 Moreau envelope · mollifier 软化子与 LSE / CHKS · 样条拼接 · 伴随敏感性分析解耦自由度 · 线性求解器选型地图 · 软件资源索引 · Final Project —— EI75 第 5 讲（结课）</p><div class="badges"><span class="badge">汪哲培 主讲</span><span class="badge">5 视频 · 课件 p3-65</span><span class="badge">含动图验证</span></div></div></header>
+<main class="container has-math"><section>
+
+
+
+<section id="sec1">
+<div class="sec-head"><span class="sec-num">01</span><h2>最后一讲：填平"问题"与"求解器"之间的 gap</h2></div>
+<p>前七页的算法已经覆盖了无约束、约束、锥三大世界。但实际工程问题和教科书问题之间有 <strong>gap</strong>：问题的精细程度未必与求解器要求的可导性、光滑性、规模一致——有很多可以自由发挥、也必须小心处理的地方。这一讲补上三类"未分类但极有用"的技巧（对应 reading list）：</p>
+<div class="pt-list">
+<li><span><strong>Smoothing（平滑化）</strong>：非光滑的尖点会拖慢迭代、甚至让求解器失效——找足够逼近的光滑替代函数（Chen-Mangasarian、Beck-Teboulle）</span></li>
+<li><span><strong>Adjoint sensitivity analysis（伴随敏感性分析）</strong>：把问题<strong>真正的优化自由度</strong>从冗余变量里拎出来（教材 chapter 8.7）</span></li>
+<li><span><strong>Linear solvers（线性求解器）</strong>：$Ax = b$ 是优化计算的资源大头——了解分类与选型，但<strong>不要自己造轮子</strong></span></li>
+</div>
+<p>最后以 Final Project 收官：把全场技术串成一条"多面体障碍中的时间最优轨迹生成"流水线。</p>
+</section>
+
+<section id="sec2">
+<div class="sec-head"><span class="sec-num">02</span><h2>平滑技巧一：inf-convolution 与 Moreau envelope</h2></div>
+<h3>动机：尖点是与不是的两难</h3>
+<p>优化目标里的非光滑点（$|x|$、$\max(x,0)$、距离函数的拐角）很常见：一阶方法在尖点附近震荡难收敛，二阶方法在尖点处没有 Hessian。而<strong>我们往往并不需要绝对精确</strong>——工程上可接受 $\pm\epsilon$ 误差时，把尖角磨圆、让求解器快速收敛到"光滑世界里的解"就是最划算的选择。问题是怎么磨得<strong>有理有据</strong>。</p>
+<h3>infimal convolution（下确界卷积）</h3>
+<p>对两个凸函数 $f$（可以非光滑）与 $g$（光滑凸函数），定义：</p>
+$$\big(f \mathbin{\Box} g\big)(x) := \inf_{u}\ \big\{ f(u) + g(x - u) \big\}$$
+<p>它与信号卷积 $(f_1 * f_2)(x) = \int f_1(u) f_2(x-u)\,\mathrm{d}u$ 形式平行：<strong>乘法换成加法、积分换成 inf</strong>，所以叫"卷积"；且运算对称（$f \mathbin{\Box} g = g \mathbin{\Box} f$）。</p>
+<h3>几何含义：抛物线扫出来的包络</h3>
+<figure class="p-img"><img src="./08-advanced/assets/l5p05.png" alt="课件：inf-conv 几何含义" loading="lazy"><figcaption>课件 p5：$f(x) = |x|$ 与 $g(x) = \tfrac{1}{2}x^2$——把抛物线的原点（顶点）沿 $|x|$ 挪动，扫出一片包络；$f \mathbin{\Box} g$ 就是包络的<strong>下边缘</strong>。右图：$\mathrm{epi}(f \mathbin{\Box} g)$ 是一整块集合。</figcaption></figure>
+<p>这个"挪动光滑函数、取下包络"的图景文档里通常不画，但它就是全部直觉。理论上有一句漂亮的等式（inf 可取到时）：</p>
+$$\mathrm{epi}(f \mathbin{\Box} g) = \mathrm{epi}(f) + \mathrm{epi}(g)$$
+<p>——两个上图（epigraph）集合的<strong>闵可夫斯基和</strong>（第 1 页讲过集合加法）。证明是标准双包含论证，课件给了完整推导。</p>
+<h3>Moreau envelope：取 $g = \frac{1}{2\gamma}\|\cdot\|^2$</h3>
+<p><strong>Moreau envelope</strong>（莫罗包络）就是 inf-conv 的特例——被卷积函数取缩放的二次函数：</p>
+$$\big(f \mathbin{\Box} \tfrac{1}{2\gamma}\|\cdot\|^2\big)(x)$$
+<div class="editor-note"><span class="en-tag">整理者注</span><p>字幕把 Moreau 误听成"morreal / moral envelope"。第 7 页 PHR 增广拉格朗日里对对偶变量加的 proximal 项，正是 Moreau envelope 思想的应用——现在你知道它的几何出处了。</p></div>
+<p>两个关键性质：</p>
+<div class="pt-list">
+<li><span><strong>$\gamma$ 是 smoothing parameter</strong>：$\gamma$ 越小二次函数越尖，包络的圆角越小、越贴近原函数；$\gamma \to 0$ 时磨光趋于零</span></li>
+<li><span><strong>保最小值</strong>：Moreau envelope 与原函数的最小值<strong>完全相同</strong>（交换两次 inf 的顺序即可证明）——磨光不会"磨丢"你要的解。这一性质对 $g = \tfrac{1}{2\gamma}\|\cdot\|^2$ 成立；换了别的 $\omega$（比如加个偏置 $\tfrac{1}{2}x^2 + \tfrac{1}{2}$）就不再成立</span></li>
+</div>
+<figure class="p-img"><img src="./08-advanced/assets/demo-shots/opt8.png" alt="动图 opt8" loading="lazy"><figcaption>动图 opt8（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+
+<h3>解析例子：pinball loss 与 Huber 函数</h3>
+<figure class="p-img"><img src="./08-advanced/assets/l5p07.png" alt="课件：pinball" loading="lazy"><figcaption>课件 p7：一般 pinball loss $\ell_{s_1,s_2}(x)$（左右斜率不同的 V 形）与 $\frac{|x|^2}{2\gamma}$ 的 inf-conv 有三段解析解——左右两段保持线性、中间 $[\gamma s_1, \gamma s_2]$ 变成二次的"圆角"。取 $s_1 = -1, s_2 = 1$ 即绝对值，结果就是经典的 <strong>Huber 函数</strong>。</figcaption></figure>
+<figure class="p-img"><img src="./08-advanced/assets/l5p09.png" alt="课件：γ 的影响" loading="lazy"><figcaption>课件 p9：$f = |\cdot|$ 与不同 $\gamma$ 的 Moreau envelope——$\gamma$ 越小（0.2 → 2.5 方向）圆角越小、越贴近原函数。计算只需对 $u$ 分类讨论 + 一阶条件，全程解析。</figcaption></figure>
+<figure class="p-img"><img src="./08-advanced/assets/l5p12.png" alt="课件：换 g 的效果" loading="lazy"><figcaption>课件 p12：把被卷积的 $g(x)$ 换成 $\tfrac{1}{2}x^2 + \tfrac{1}{2}$（加偏置），包络整体抬高——磨光函数的形状可以任意定制，但<strong>保最小值性质随之失效</strong>。inf-conv 是处理凸函数的<strong>一般方法</strong>，能覆盖 Moreau envelope 与 Nesterov smoothing 处理不了的场合（Beck-Teboulle 2012）。</figcaption></figure>
+</section>
+
+<section id="sec3">
+<div class="sec-head"><span class="sec-num">03</span><h2>平滑技巧二：软化子卷积、LSE / CHKS 与样条拼接</h2></div>
+<h3>mollifier（软化子）：对一般函数磨光</h3>
+<p>inf-conv 只适用于凸函数。对<strong>任意</strong>（可非凸、可有跳变）的函数，用真正的卷积——取一个"软化子"分布函数 $\varphi$：</p>
+<figure class="p-img"><img src="./08-advanced/assets/l5p15.png" alt="课件：mollifier" loading="lazy"><figcaption>课件 p15：一维 bump function $\varphi(x) = e^{-1/(1-x^2)}$ 的推广——$C^\infty$ 光滑、紧支撑（$\|x\| \lt 1$ 之外恒为零）、积分归一化。缩放 $\varphi_\epsilon(x) = \frac{1}{\epsilon^n}\varphi(x/\epsilon)$ 保持积分为 1；磨光 $f_\epsilon(x) = \int f(x+z)\varphi_\epsilon(z)\,\mathrm{d}z$。</figcaption></figure>
+<p>直观图像就是<strong>图像处理里的模糊滤波</strong>：每个点的函数值换成邻域内的加权平均，权重由 $\varphi_\epsilon$（像高斯核但紧支撑）给出——高频分量被滤掉，尖点被抹圆。$\epsilon \to 0$ 时 $\varphi_\epsilon \to$ 冲击函数 $\delta$，磨光退化为原函数。光滑度有保证：<strong>$\varphi$ 是 $C^1$ 的，$f_\epsilon$ 就是 $C^1$ 的；$\varphi$ 是 $C^\infty$ 的，$f_\epsilon$ 就是 $C^\infty$ 的</strong>——不管原来的 $f$ 多么糟糕。这一般性方法可追溯到 Chen &amp; Mangasarian（1994）。</p>
+<h3>两个明星例子：softmax 与 CHKS</h3>
+<figure class="p-img"><img src="./08-advanced/assets/l5p17.png" alt="课件：ReLU 磨光" loading="lazy"><figcaption>课件 p17：取软化子 $\varphi(x) = \frac{1}{e^x + e^{-x} + 2}$ 对 $\max(x, 0)$（ReLU）做卷积，得到<strong>解析解 $f_\epsilon(x) = \epsilon\ln(1 + e^{x/\epsilon})$</strong>——softmax 函数。$\epsilon \to 0$ 时逼近 ReLU。</figcaption></figure>
+<p>二元 max 可拆成 $x_1 + \max(x_2 - x_1, 0)$，逐级嵌套 $n$ 元 max、$\ln$ 与 $e$ 相互抵消，最终得到与元素加入顺序无关（得益于对称软化子）的 <strong>log-sum-exp（LSE）</strong>：</p>
+$$\max(x_1, \dots, x_n) \approx \epsilon \ln\sum_{i=1}^{n} e^{x_i/\epsilon}$$
+<p>LSE 是光滑的 max 替代品，工程里常用来近似 signed distance 的 max 组合（见第 7 节大作业 2b）。</p>
+<figure class="p-img"><img src="./08-advanced/assets/l5p20.png" alt="课件：CHKS" loading="lazy"><figcaption>课件 p20：换一个软化子 $\varphi(x) = \frac{2}{(x^2+4)^{3/2}}$，得到 <strong>CHKS（Chen-Harker-Kanzow-Smale）函数</strong> $f_\epsilon(x) = \frac{x + \sqrt{x^2 + 4\epsilon^2}}{2}$——只需一次平方、一次开方，在 $e$ / $\ln$ 昂贵的嵌入式平台上是更便宜的 ReLU 磨光。</figcaption></figure>
+<div class="editor-note"><span class="en-tag">整理者注</span><p>字幕"乘豪和 candle smell"为 Chen-Harker-Kanzow-Smale 的误听；深度学习社区里后来冒出来的各种"平滑激活函数"，大多是这套 1994 年框架的重新发明。</p></div>
+<h3>Weierstrass 变换与样条拼接</h3>
+<p>软化子取高斯核就是 <strong>Weierstrass 变换</strong>——"连续版的高斯模糊"，$\epsilon^2$ 正是高斯的方差；$\epsilon$ 调低即可逼近甚至<strong>不连续</strong>的函数。工程上还有一条更手动的路：<strong>样条拼接</strong>——在尖点附近取 $\pm\epsilon$ 区间，用一段三次多项式把左右两端的函数值与导数（四条件）都接上，相当于给尖角"打倒角"；或者反过来<strong>先设计光滑的二阶导</strong>（三段式、积分恒一），再积两次得到一阶导与函数本身——课件里的 $F_\mu(x)$ 三段式 smooth max 就这么构造：</p>
+<figure class="p-img"><img src="./08-advanced/assets/l5p22.png" alt="课件：spline smoothing" loading="lazy"><figcaption>课件 p22：$F_\mu(x)$ 的原函数、一阶导 $\dot\psi_\mu$、二阶导 $\ddot\psi_\mu$ 三层图——二阶导是支撑在 $(0, \mu)$ 上的光滑凸包，积两次得到处处 $C^2$ 的 $\max(x,0)$ 替代品。</figcaption></figure>
+<h3>为什么值得磨光——三笔账</h3>
+<div class="pt-list">
+<li><span><strong>收敛账</strong>：非光滑点上一阶法震荡、不知何时停机；磨光后目标光滑，迭代器能快速收敛到梯度为零的稳定点——"给它一个能完成的任务"</span></li>
+<li><span><strong>精度账</strong>：可接受误差 $\pm\epsilon$ 时，直接按 $\epsilon$ 磨光，精度换速度</span></li>
+<li><span><strong>罚函数账</strong>：第 7 页的两难——<strong>exact penalty 非光滑、smooth penalty 不 exact</strong>——用磨光可以在斜率 $m$ 足够大时把解"卡"在离真解 $\epsilon$ 之内，光滑且几乎精确</span></li>
+</div>
+</section>
+
+<section id="sec4">
+<div class="sec-head"><span class="sec-num">04</span><h2>伴随敏感性分析：把真正的自由度拎出来</h2></div>
+<h3>开场漫画：多右端项的 Ax = b</h3>
+<figure class="p-img"><img src="./08-advanced/assets/l5p28.png" alt="课件：adjoint algorithm 1" loading="lazy"><figcaption>课件 p28：Algorithm 1——解 $M$ 个右端项的 $A(x_1,\dots,x_M) = (b_1,\dots,b_M)$：先 LU 分解（$n^3$），再回代 $M$ 次（$M n^2$）。但右边的人提醒：<strong>"你拿这些解来干嘛？"</strong>——如果只要每个解的平均值 $a_i = c^\mathsf{T}x_i$（$c = \frac{1}{N}(1,\dots,1)$），信息从 $n \times M$ 个数坍缩成 $M$ 个标量，中间绝大部分计算是浪费的。</figcaption></figure>
+<p>改进思路：$a_i = c^\mathsf{T}x_i = c^\mathsf{T}A^{-1}b_i = (A^{-\mathsf{T}}c)^\mathsf{T}b_i$——<strong>先解一次伴随方程 $A^\mathsf{T}\lambda = c$</strong>，得到 $\lambda$，再对每个 $b_i$ 做一次点积即得全部 $a_i$。<strong>解 $M$ 次变成解 1 次</strong>。</p>
+<h3>Shape optimization：机翼的启示</h3>
+<figure class="p-img"><img src="./08-advanced/assets/l5p34.png" alt="课件：机翼优化" loading="lazy"><figcaption>课件 p34：机翼气动优化——全部网格节点是 mesh parameters $\mathbf{x}$（维度 $10^4$ 量级）；稀疏红点是 <strong>design parameters</strong> $\mathbf{q}$（迎角、展弦比、弯度等十来个有物理意义的量）；所有 mesh 参数由 design 参数经线性方程组 $\mathbf{A}(\mathbf{q})\mathbf{x} = \mathbf{b}(\mathbf{q})$ 唯一确定。伴随敏感性分析让你只优化这一小组 design parameters。</figcaption></figure>
+<p>目标（升阻比）$K(\mathbf{x}, \mathbf{q})$ 对 $\mathbf{q}$ 的梯度，链式法则展开：</p>
+$$\frac{\mathrm{d}K}{\mathrm{d}q} = \frac{\partial K}{\partial q} + \frac{\partial K}{\partial x}\cdot\frac{\partial x}{\partial q}, \qquad A\frac{\partial x}{\partial q} = \frac{\partial b}{\partial q} - \frac{\partial A}{\partial q}x$$
+<p>直接算 $\partial x / \partial q$ 要解一个 $n \times m$ 的方程组群（$m$ 个 design 参数各解一次 $n$ 维系统）——太贵。<strong>伴随技巧</strong>：把 $\frac{\partial K}{\partial x}$ 转置后左乘过来，先解<strong>一次</strong>伴随方程 $A^\mathsf{T}\lambda = (\partial K/\partial x)^\mathsf{T}$，则</p>
+$$\frac{\mathrm{d}K}{\mathrm{d}q} = \frac{\partial K}{\partial q} + \lambda^\mathsf{T}\Big(\frac{\partial b}{\partial q} - \frac{\partial A}{\partial q}x\Big)$$
+<p>一次 $n \times n$ 求解给出<strong>全部 $m$ 个方向导数</strong>。$m = 20$、$n = 10^4$ 时省掉 $19/20$ 的求解量。对非线性关系 $f(x, p) = 0$ 同样成立：隐函数定理求出 $\partial x/\partial p$ 后，先解 $(\partial f/\partial x)^\mathsf{T}\lambda = \nabla_x g$，一次搞定。</p>
+<h3>导航落地：样条轨迹的自由度解耦</h3>
+<figure class="p-img"><img src="./08-advanced/assets/l5p36.png" alt="课件：样条解耦" loading="lazy"><figcaption>课件 p36：对任意阶样条，可以把"段数/节点数"与"约束的精细程度"解耦——红色 waypoints 是 design parameters（决定样条系数 $\mathbf{A}(\mathbf{T})\mathbf{c}(\mathbf{p}, \mathbf{T}) = \mathbf{b}(\mathbf{p})$），蓝色 check points 可以任意密、只用来 evaluate 目标与约束，梯度经伴随法回传到 waypoints。</figcaption></figure>
+<p>作业二的平滑路径生成把 waypoint 加密来提高约束分辨率——代价是优化自由度暴涨。<strong>正确姿势</strong>：稀疏 waypoints $\mathbf{p}$ 与<strong>每段时长 $\mathbf{T}$</strong> 才是真正的优化自由度（design parameters）；样条系数 $\mathbf{c}$ 由线性方程组从 $(\mathbf{p}, \mathbf{T})$ 唯一恢复；把时长也放开后，path 升级为以时间为参量的 <strong>trajectory</strong>。约束检查点（蓝点）想多密就多密——安全评估的时间分辨率与优化自由度<strong>是两码事，应该解耦</strong>。同一思想贯穿 SLAM 的连续时间估计（B 样条 + 少量 control point）。</p>
+<div class="editor-note"><span class="en-tag">整理者注</span><p>字幕 "jones djoint / a john sensitive" 均为 adjoint sensitivity（伴随敏感性）的误听；古老但巧妙的 GRG（generalized reduced gradient，广义简约梯度法）正是伴随思想与单纯形法的结合，2017 年仍有 TRO 论文用它解 motion planning 并跑赢通用求解器。</p></div>
+<p>这一节的方法论结论：求解效率的最大影响因素，是<strong>你对问题本身的理解</strong>——哪些自由度是真正的自由度、哪些精度可以牺牲、哪些必须抓住。</p>
+</section>
+
+<section id="sec5">
+<div class="sec-head"><span class="sec-num">05</span><h2>线性求解器：Ax = b 的选型地图</h2></div>
+<p>优化里 $Ax = b$ 无处不在：牛顿方程 $(H + \epsilon I)d = -g$（第 3、9 页）、KKT 系统与三残差（第 7 页）、伴随方程（上一节）、Hessian-vector product（第 5 页）。<strong>线性代数占优化计算资源的大头</strong>——把它选对，同样的迭代次数能省一个数量级的时间。</p>
+<div class="editor-note"><span class="en-tag">整理者注</span><p>本节最重要的一句话是"不要自己写"——写出鲁棒高效无 bug 的线性求解器是数值分析专家的活。要做的只是<strong>了解分类与特点</strong>，按图索骥找库。</p></div>
+<h3>分类：direct vs iterative，dense vs sparse</h3>
+<div class="pt-list">
+<li><span><strong>direct（直接法）</strong>：有限步得到实数精度的精确解；代价是分解（dense 约 $n^3$ 的某种常数倍）</span></li>
+<li><span><strong>iterative（迭代法）</strong>：从初值逐步逼近 $x^\star$，本质上是"另一种优化算法"；只能给近似解，但<strong>只需 $Ax$（和 $A^\mathsf{T}x$）的黑箱接口</strong>——matrix-free / Hessian-free（正是第 5 页 Newton-CG 的底层），能处理装不进内存的超大规模问题</span></li>
+<li><span><strong>dense vs sparse</strong>：非零元素远少于 $n^2$ 时只存非零（值 + 位置）；带状（bandwidth 常数）则分解也是 $O(n)$</span></li>
+</div>
+<p>问题的<strong>空间维度</strong>决定结构：一维（一条轨迹）问题稀疏性好，二维（网格/图像）尚可，三维（体素/流场）随分辨率立方增长——<strong>稀疏直接法适合一维/二维，大规模二维/三维要靠迭代法</strong>。</p>
+<h3>直接法的分解家族</h3>
+<figure class="p-img"><img src="./08-advanced/assets/l5p47.png" alt="课件：Cholesky" loading="lazy"><figcaption>课件 p47：对称正定的 $A = LL^\mathsf{T}$（Cholesky）——$\tfrac{1}{3}n^3$ flops，比 LU 的 $\tfrac{2}{3}n^3$ 快一倍；分解后两次三角回代各 $n^2$，大规模 $n$ 下可忽略。</figcaption></figure>
+<div class="table-wrap"><table>
+<tr><th>分解</th><th>适用</th><th>代价 / 备注</th></tr>
+<tr><td>$LL^\mathsf{T}$ Cholesky</td><td>对称正定</td><td>$\tfrac{1}{3}n^3$——<strong>最快</strong>，优先把问题化成这种</td></tr>
+<tr><td>$LDL^\mathsf{T}$</td><td>对称不定</td><td>略慢于 Cholesky</td></tr>
+<tr><td>$PA P^\mathsf{T}P' = LU$</td><td>一般方阵</td><td>$\tfrac{2}{3}n^3$，$P$ 是行交换（主元非零）——LU 就是高斯消元</td></tr>
+<tr><td>Bunch-Kaufman</td><td>对称不定</td><td>$D$ 对角块取 $1\times1$ / $2\times2$——第 3 页阻尼牛顿用过</td></tr>
+<tr><td>特征分解 / SVD</td><td>最一般</td><td>明显更慢、对条件数敏感——能用前面的就不用这个</td></tr>
+</table></div>
+<h3>稀疏分解：ordering 与 symbolic factorization</h3>
+<figure class="p-img"><img src="./08-advanced/assets/l5p52.png" alt="课件：sparse factorization" loading="lazy"><figcaption>课件 p52：稀疏分解库——最全的是 <strong>SuiteSparse</strong>（Tim Davis），另有 SuperLU、TAUCS、SPOOLES；典型接口 $A = PLL^\mathsf{T}P^\mathsf{T}$、$A = PLDL^\mathsf{T}P^\mathsf{T}$、$A = P_1 L U P_2^\mathsf{T}$，$P$ 是 ordering（行列交换）。</figcaption></figure>
+<p>稀疏矩阵直接分解会让 $L$ 的非零元素（fill-in）爆炸——例如星形结构的对称矩阵，不分交换地 Cholesky 会从 $O(n)$ 个非零涨到 $\tfrac{1}{2}n^2$；先做行列交换（ordering）就能保持稀疏。<strong>最优 ordering 是 NP-hard 的</strong>，但工程启发式（如最小度）通常非常有效。更妙的一招是 <strong>symbolic factorization</strong>：优化里 KKT / Hessian 的<strong>非零排布每次迭代都相同</strong>（变的只是数值）——排布可以离线预分解一次，在线每轮只做数值分解，成本骤降。SOCP 求解器 ECOS（作者在 Boyd 组访问期间所写）正是靠这一招，在中小规模问题上比 MOSEK 还快 3-6 倍。（注：并非所有分解都支持 symbolic 预计算。）</p>
+<h3>迭代法与 preconditioning</h3>
+<figure class="p-img"><img src="./08-advanced/assets/l5p56.png" alt="课件：iterative flowchart" loading="lazy"><figcaption>课件 p56：迭代法选型决策树（Templates for the Solution of Linear Systems, SIAM 1994）——对称正定 → CG；对称不定 → MinRES / CG 变体；转置可得 → QMR；省内存 → CGS / BiCGSTAB；兜底 → GMRES（长 restart）。</figcaption></figure>
+<p>迭代法收敛速度由矩阵的条件数决定（第 2 页的 $\kappa$ 又出现了）——条件数大就慢，所以要配 <strong>preconditioning</strong>：用近似逆 / 平方根矩阵把系统"掰"回良性。预条件方法本身就是一门玄学（case by case 调参），常见的取巧是<strong>拿近似 Hessian 的分解做 preconditioner</strong>（第 5 页 Newton-CG 的常规配置）。因子图优化（SLAM 后端）本质上也是利用问题的稀疏结构加速分解与梯度计算的例子。</p>
+</section>
+
+<section id="sec6">
+<div class="sec-head"><span class="sec-num">06</span><h2>优化软件资源索引</h2></div>
+<p>最后是一份"去哪找轮子"的地图——遇到新问题先翻这些索引，不要闭门造车：</p>
+<div class="table-wrap"><table>
+<tr><th>资源</th><th>用途</th></tr>
+<tr><td>GAMS World（gamsworld.org）</td><td>优化软件总索引 + 性能基准测试；可用统一接口换不同求解器跑分</td></tr>
+<tr><td>Plato / Arizona 决策树（plato.asu.edu/guide.html）</td><td><strong>Decision tree for optimization software</strong>——按问题结构逐节点回答，直接告诉你现有方案</td></tr>
+<tr><td>NEOS Server（neos-server.org）</td><td>在线求解器托管：提交问题、选求解器、返回结果</td></tr>
+<tr><td>GAMS NIST（gams.nist.gov）与 netlib.org</td><td>数值软件老牌仓库：线性代数、特殊函数、非线性求解器、迭代法、预条件子应有尽有</td></tr>
+<tr><td>HSL（hsl.rl.ac.uk/catalogue）</td><td>Harwell 系列线性代数库（如 MA57）——质量极高，不少 QP / 内点法求解器的底层</td></tr>
+<tr><td>swMath.org 与 Arnold Neumaier 软件页</td><td>数学软件文献索引与分类目录</td></tr>
+<tr><td>autodiff.org</td><td>自动微分与 Hessian-vector product 工具总索引——大型问题手推导数易错，交给工具</td></tr>
+</table></div>
+<p>使用姿势：先用决策树定位问题类型与候选求解器 → 跑 benchmark 对比自家问题 → 有余力时读库的源码，学习它们的实现思路与优劣——这份索引是做优化路上必须建立的"导航收藏夹"。</p>
+</section>
+
+<section id="sec7">
+<div class="sec-head"><span class="sec-num">07</span><h2>Final Project：从 smooth path 到 trajectory</h2></div>
+<p>结课大作业没有单独的第五次作业——直接做一个 final project，难度与平时作业相当，但要求把全课程的方法<strong>融会贯通</strong>。任务分两部分。</p>
+<h3>Part 1：多面体障碍中的平滑路径（合格线）</h3>
+<figure class="p-img"><img src="./08-advanced/assets/l5p63.png" alt="课件：大作业 Part 1" loading="lazy"><figcaption>课件 p63：把作业二的圆形障碍全部换成<strong>不等式 $Ax \le b$ 描述的 polytopes</strong>（用面表示、允许冗余），程序仍须生成 smooth path。要求 2.a / 2.b 二选一；开源工具：ZJU-FAST-Lab 的 L-BFGS-Lite 与 SQDP。</figcaption></figure>
+<p>圆形障碍只是作业二的简化——真实的桌子、楼、车、飞行器都用多边形 / 多面体表达。signed distance 的两种求法对应本页与第 6、7 页的内容：</p>
+<div class="pt-list">
+<li><span><strong>2.a 非光滑但精确</strong>：机器人在障碍外时用<strong>低维 QP</strong>（第 6 页 minimum norm 算法）算到每个多面体的最近点距离；障碍内取"到表面最近出口距离"的负值。距离场非光滑——配带非光滑处理能力的 L-BFGS（第 4 页）优化</span></li>
+<li><span><strong>2.b 光滑但近似</strong>：多面体的 signed distance 是"到各面距离的 max"——正好用本页的 LSE / softmax 磨光（第 2 节），在光滑距离场上做约束 $sd \ge 0$。考验自己的 novelty</span></li>
+</div>
+<p>底线要求：程序要<strong>真的收敛</strong>到 local min——不是程序挂了或提前退出"跑出来的结果"。</p>
+<h3>Part 2：TOPP 赋予时间（良好与优秀）</h3>
+<figure class="p-img"><img src="./08-advanced/assets/l5p64.png" alt="课件：大作业 Part 2" loading="lazy"><figcaption>课件 p64：Part 2——沿 Part 1 的 smooth path 做 <strong>TOPP</strong>，要求：① 把 TOPP 正确 formulate 成 SOCP；②.a 自己实现 conic ALM 生成速度曲线（hard 模式）或 ②.b 调 MOSEK；③ 正确可视化 speed / acceleration profile。</figcaption></figure>
+<p>path 不是 trajectory——它不以时间为参数。接第 7 页的 TOPP：先把 progress 参数换算成<strong>弧长 + 坐标离散表</strong>，求出 $b(s) = \dot s^2$ 与 $\ddot s$，反解出 $v(t), a(t)$，然后：</p>
+<div class="pt-list">
+<li><span><strong>formulate</strong>：把 TOPP 写成 SOCP（第 7 页 p46 的离散化 + 目标进锥）——正确建出模型本身就值"良好"</span></li>
+<li><span><strong>求解二选一</strong>：2.b 调 MOSEK（经济实惠）＝良好；2.a 自己写 <strong>conic ALM</strong>（外层对偶更新 + 内层半光滑牛顿，第 7 页整页就是它的说明书）＝优秀</span></li>
+<li><span><strong>验证</strong>：画 speed / acceleration profile，检查不同 $v_{\max}, a_{\max}$ 下解是否正确贴界</span></li>
+</div>
+<p>评级哲学很松弛：Part 1 完成＝合格；Part 2 formulate + MOSEK＝良好；自写 conic ALM 解出 TOPP＝优秀——但<strong>不是唯一标准</strong>，把 MOSEK 用好同样是真本事。"造轮子派"（作者自称）在问题结构明确、调库"不得劲儿"时手写特化求解器可以快一截；但做研究做工程时，<strong>MOSEK 是最经济实惠的朋友</strong>。</p>
+<div class="editor-note"><span class="en-tag">整理者注</span><p>字幕把 conic ALM 调侃成"come 大家冷静"的谐音；MOSEK / Mosek 全文统一。</p></div>
+</section>
+
+<section id="sec8">
+<div class="sec-head"><span class="sec-num">08</span><h2>课程收官：一条主线串起八页</h2></div>
+<p>八页回望，这门课其实只讲了一件事：<strong>把眼前的难题变换成已知结构</strong>。</p>
+<div class="pt-list">
+<li><span><strong>第 1-2 页</strong>：五要素与两大假设、凸性判定——先辨认手里的东西是不是"好问题"（凸集 / 凸函数 / 条件数）</span></li>
+<li><span><strong>第 3-5 页</strong>：无约束三件套——最速下降 / 阻尼牛顿 / BFGS / L-BFGS / CG / Newton-CG，收敛速率与每步代价的权衡表</span></li>
+<li><span><strong>第 6 页</strong>：约束世界——谱系 LP ⊂ QP ⊂ SOCP ⊂ SDP、复杂度哲学、低维精确算法</span></li>
+<li><span><strong>第 7 页</strong>：ALM 双驱动驯服条件数、锥规划统一框架、TOPP 把时间开除出问题</span></li>
+<li><span><strong>本页</strong>：工程三板斧——磨光（让求解器有的放矢）、伴随（让自由度物尽其用）、选型（让线性代数不再拖后腿）</span></li>
+</div>
+<p>贯穿始终的变换清单：Cholesky 变量替换（椭圆→圆）、$z = y/\|y\|^2$（分离平面线性化）、$b(s) = \dot s^2$（时间消元）、inf-convolution（尖角→圆角）、伴随方程（$n$ 维变量→$m$ 维自由度）。加上贯穿全课的信念：<strong>理解问题本身，比记住复杂度表更重要</strong>——从十万赫兹的控制分配到机翼的十万网格，赢家永远是那些知道"哪里可以省、哪里必须抓"的人。</p>
+</section>
+
+<div class="summary-grid">
+<div class="sum-card"><h3>本页要点</h3><p>inf-convolution（$\inf_u f(u) + g(x-u)$）磨圆凸尖点，几何 = 抛物线扫包络取下边缘，epigraph 相加；Moreau envelope 是 $\frac{1}{2\gamma}\|\cdot\|^2$ 特例——$\gamma$ 越小越贴近、min 完全保持；mollifier 软化子卷积对一般函数磨光（光滑度随核提升），明星产物 softmax / LSE（光滑 max、顺序无关）与 CHKS（计算便宜）；样条拼接是工程化倒角；伴随敏感性分析：先解一次 $A^\mathsf{T}\lambda = \nabla_x g$，一次求解给出全部 $m$ 个方向导数——把约束分辨率与优化自由度解耦；线性求解器：direct（Cholesky ⅓n³ 最快 / LU / Bunch-Kaufman）vs iterative（黑箱 $Ax$ 接口 + preconditioning），稀疏分解靠 ordering（NP-hard 靠启发式）与 symbolic factorization 预计算；资源索引 GAMS / NEOS / HSL / autodiff.org；大作业：polytopes + 低维 QP 或 LSE 距离场 → TOPP→SOCP → MOSEK 或自写 conic ALM。</p></div>
+<div class="sum-card"><h3>课程收官</h3><p>八页一条主线：把难题变换成已知结构。变换清单：Cholesky 替换、分离平面 $z = y/\|y\|^2$、$b(s) = \dot s^2$、inf-conv、伴随解耦。理解问题 > 背复杂度表。</p></div>
+<div class="sum-card"><h3>延伸阅读</h3><p>Beck &amp; Teboulle 2012（smoothing 统一框架）、Chen &amp; Mangasarian 1994（mollifier）、教材 chapter 8.7（adjoint）、Templates for the Solution of Linear Systems（SIAM 1994）；本课程后续可探索：端到端自动驾驶、状态估计、VIO 代码解析、激光/视觉 SLAM 等课程。</p></div>
+</div>
+
+
+</section></main>
+
+<script src="../../_shared/site.js"></script>
+</body>
+</html>

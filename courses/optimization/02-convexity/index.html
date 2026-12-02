@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 2 页 · 函数高阶信息与凸性判定 | 机器人中的数值优化</title>
+<link rel="stylesheet" href="../../../_shared/style.css">
+<style>
+  figure.p-img { margin:16px 0; max-width:820px; }
+  figure.p-img img { width:100%; height:auto; border:1px solid var(--rule); border-radius:8px; background:var(--bg2); }
+  figure.p-img figcaption { font-size:0.85rem; color:var(--muted); margin-top:8px; line-height:1.6; }
+</style>
+</head>
+<body>
+<div class="crumb">
+  <div class="container">
+    <a id="nav-home-link" href="../../../index.html">← 返回总目录</a>
+    <span class="crumb-path"><a href="../">机器人中的数值优化</a> / 第 2 页</span>
+  </div>
+</div>
+
+<header class="hero">
+  <div class="container">
+    <div class="kicker">Course 09 · EI75《机器人中的数值优化》</div>
+    <h1>函数高阶信息与凸性判定</h1>
+    <p class="sub">梯度 / Hessian / Jacobian · 矩阵求导 · Jensen 不等式 · epigraph · 强凸性 · Lipschitz 常数与条件数 · 次微分 —— EI75 第 1 讲后半（High-Order Info + Convex Function Property）</p>
+    <div class="badges">
+      <span class="badge">汪哲培 主讲</span><span class="badge">2 视频 · 51min</span><span class="badge">课件 p22-51</span>
+    </div>
+  </div>
+</header>
+
+<main class="container has-math">
+<nav class="toc container">
+  <a href="#sec1">为什么要高阶信息</a>
+  <a href="#sec2">梯度 / Hessian / Jacobian 三件套</a>
+  <a href="#sec3">向量与矩阵求导速览</a>
+  <a href="#sec4">凸函数定义与 epigraph</a>
+  <a href="#sec5">为什么关心凸函数：三大利好与保凸操作</a>
+  <a href="#sec6">可微凸函数的判据与二次函数形状</a>
+  <a href="#sec7">强凸性、Lipschitz 常数与条件数</a>
+  <a href="#sec8">次微分：非光滑凸函数的优化</a>
+</nav>
+
+<section id="sec1">
+<div class="sec-head"><span class="sec-num">01</span><h2>为什么要高阶信息</h2></div>
+<p>讲完凸集，本节讲函数的高阶信息。目的很直接：<strong>利用函数的导数与二阶导，让优化算法收敛得更快</strong>。当然也存在不使用一阶、二阶导的算法（zeroth-order / derivative-free optimization），但一个<strong>有效的</strong>优化算法，必定以某种程度利用了函数趋势的信息或高阶导信息。这些内容大家在微积分里学过，这里回顾是为了统一记号——多维函数的梯度、Hessian、高阶导都需要向量和矩阵表示，避免以后在求导和看不等式时对定义混乱。</p>
+</section>
+
+<section id="sec2">
+<div class="sec-head"><span class="sec-num">02</span><h2>梯度 / Hessian / Jacobian 三件套</h2></div>
+<figure class="p-img"><img src="assets/l1p23.png" alt="课件：梯度与Hessian" loading="lazy"><figcaption>课件 p23：多维标量函数的梯度（向量）与 Hessian（矩阵）定义。</figcaption></figure>
+<h3>梯度 ∇f</h3>
+<p>$f: \mathbb{R}^n \to \mathbb{R}$ 是多对一的标量函数，其梯度就是把 $f$ 对 $x_1, \dots, x_n$ 的偏导排成一个向量。直观理解：梯度方向是<strong>该点函数上升最快的方向</strong>（当前局部信息意义上），且梯度向量<strong>一定与等高线垂直</strong>。梯度场把标量函数变成了 $\mathbb{R}^n \to \mathbb{R}^n$ 的向量场，一定程度上反映函数值增减的趋势信息。</p>
+<h3>Hessian</h3>
+<p>二阶导矩阵——把梯度的每个元素再对每个自变量求一次导。若函数光滑，则 Hessian <strong>一定对称</strong>（先对第 3 个元素求导再对第 1 个，与反过来求的值一样——前提是 smooth）。</p>
+<h3>Jacobian——与 Hessian 最易混淆的概念</h3>
+<figure class="p-img"><img src="assets/l1p26.png" alt="课件：Jacobian" loading="lazy"><figcaption>课件 p26：Jacobian 的定义——向量值函数的导数矩阵。</figcaption></figure>
+<p>Jacobian 处理的是<strong>多对多</strong>的映射 $g: \mathbb{R}^n \to \mathbb{R}^m$（向量到向量）：把 $g$ 拆成 $m$ 个标量函数，每个标量函数的梯度排成一行，组成 $m \times n$ 的 Jacobian 矩阵。</p>
+<p>Hessian 与 Jacobian 的关系一句话：<strong>Hessian 就是梯度这个向量场的 Jacobian</strong>。把 $\nabla f$ 看作 $g$ 本身，代入 Jacobian 定义，得到的矩阵与 $f$ 的 Hessian 一模一样。</p>
+<h3>Taylor 展开（一阶 + 二阶近似）</h3>
+<p>光滑函数在任意 $x$ 处以增量形式展开：</p>
+$$f(x + \Delta x) = f(x) + \nabla f(x)^\mathsf{T} \Delta x + \tfrac{1}{2} \Delta x^\mathsf{T} \nabla^2 f(x) \Delta x + o(\|\Delta x\|^3)$$
+<p>一次项（梯度）+ 二次项（Hessian）加起来就是函数的<strong>二次模型</strong>——在 $x$ 附近它能很好地逼近函数本身；离开局部，近似就失效了。</p>
+</section>
+
+<section id="sec3">
+<div class="sec-head"><span class="sec-num">03</span><h2>向量与矩阵求导速览</h2></div>
+<figure class="p-img"><img src="assets/l1p29.png" alt="课件：求导例子" loading="lazy"><figcaption>课件 p29：逐元素求导与公式求导两个例子——二次型与 trace 的导数。</figcaption></figure>
+<p>优化里自变量和因变量可以是标量、向量或矩阵，对应导数的结构也不同。用得最多的是<strong>向量到向量</strong>的形式：$y \in \mathbb{R}^m$、$x \in \mathbb{R}^n$，则 $\partial y / \partial x$ 是 $m \times n$ 矩阵，每个元素是 $y_i$ 对 $x_j$ 的偏导（链式法则可写出）。两个必会例子：</p>
+<div class="pt-list">
+<li><span><strong>二次型</strong>：$f(x) = \tfrac{1}{2}x^\mathsf{T} A x + b^\mathsf{T} x$。逐元素求导：累加式中 $x_i$ 带着系数 $a_{ij}$ 与 $a_{ji}$，加上 $b_i$——$A$ 对称时整理得 $\nabla f = Ax + b$（最常见的求导过程）</span></li>
+<li><span><strong>trace</strong>：$f(X) = \operatorname{tr}(X) = \sum_i x_{ii}$，对对角元素求导为 1、非对角为 0 → $\partial \operatorname{tr}(X)/\partial X = I$。进一步用链式法则：$f(X) = \operatorname{tr}(AX)$，令 $H = AX$，则 $\partial f/\partial X = (\partial g/\partial H)(\partial H/\partial X) = I \cdot A^\mathsf{T} = A^\mathsf{T}$</span></li>
+<li><span><strong>$y = A^\mathsf{T} z$（行向量变量）</strong>：其梯度是一个行向量 $a^\mathsf{T}$</span></li>
+</div>
+<p>推荐工具：Wikipedia 的 <strong>Matrix calculus</strong> 页面——把常用运算列成表，随时查阅；另外现代<strong>自动微分</strong>工具可以直接算出具体表达式/代码的梯度，甚至不需要手动推导。</p>
+</section>
+
+<section id="sec4">
+<div class="sec-head"><span class="sec-num">04</span><h2>凸函数定义与 epigraph</h2></div>
+<figure class="p-img"><img src="assets/l1p31.png" alt="课件：Jensen不等式" loading="lazy"><figcaption>课件 p31：Jensen 不等式——函数上两点连线（弦）始终在函数上方。</figcaption></figure>
+<p><strong>凸函数定义（Jensen 不等式）</strong>：函数上任意两点的连线（弦）始终在函数上方。公式：</p>
+$$f(\theta x + (1-\theta) y) \;\le\; \theta f(x) + (1-\theta) f(y), \quad \theta \in [0,1]$$
+<p>三分法：<strong>严格凸</strong>（strictly convex）——不等式处处取严格不等号（两点连线严格在函数上方）；<strong>一般凸</strong>——某些点上可以取等号（如二次函数与一次函数分片拼接的函数，某段弦与函数重合，就不严格凸）；把不等式反向（$\ge$）就是<strong>凹函数</strong>，同样分严格凹与一般凹。</p>
+<h3>epigraph（上方图）：用凸集语言刻画凸函数</h3>
+<figure class="p-img"><img src="assets/l1p33.png" alt="课件：epigraph" loading="lazy"><figcaption>课件 p33：epigraph——函数上方所有点构成的集合；凸函数 ⇔ epigraph 是凸集。</figcaption></figure>
+<p>把函数图像向上方"加厚"一个维度：$\operatorname{epi} f = \{(x, y) : y \ge f(x)\}$——函数上方的区域。<strong>函数是凸的 ⇔ 它的 epigraph 是凸集</strong>：弦在函数上方 = 弦两端点属于 epigraph，凸集里两点的连线也在 epigraph 内部，正是 Jensen 不等式。这个刻画的好处：<strong>不借助函数本身，只借助凸集</strong>就能研究凸函数的性质——后面判断"操作是否保凸"时，既可以从函数本身推，也可以从 epigraph（凸集）推，两条路等价。</p>
+<p><strong>一个容易混淆的辨析</strong>：凸函数的 sub-level set（$\{x : f(x) \le \alpha\}$）必是凸集；但<strong>反过来不成立</strong>——有凸 sub-level set 的函数不一定是凸函数（存在弦掉到函数下方的反例；两个函数可以有相同的凸水平集，一个凸一个不凸——通过指数变换可以互相转换，且因为 $\exp$ 单调，最小值点相同）。同理 <strong>quasiconvex 的凸性不易保留</strong>：两个 quasiconvex 函数叠加可能产生两个 local minimum（左谷比右谷还低时连"局部最优=全局最优"都失去）——而凸函数的任意正系数加权和一定还是凸的。这就是我们更关心 convexity 而非 quasiconvexity 的原因。</p>
+</section>
+
+<section id="sec5">
+<div class="sec-head"><span class="sec-num">05</span><h2>为什么关心凸函数：三大利好与保凸操作</h2></div>
+<figure class="p-img"><img src="assets/l1p34.png" alt="课件：为什么关心凸函数" loading="lazy"><figcaption>课件 p34-36：凸函数的三大性质——local minimum 即 global minimum、argmin 集为凸、凸性易被保留。</figcaption></figure>
+<h3>利好一：局部最优 = 全局最优</h3>
+<p>直观证明：假设 $x$ 是局部最优但不是全局最优，则存在更低的点 $y$。把 $x, y$ 连线——连线中必有一部分落在函数下方（违反 Jensen 不等式）。所以凸函数上任何局部最优一定是全局最优。<strong>这是凸优化最值钱的性质</strong>：优化算法只要收敛到局部极小，就拿到了全局解。</p>
+<h3>利好二：argmin 集合是凸集</h3>
+<p>最优解集不唯一时（一段平坦的底部），凸函数的最优解集一定是凸集——任意两个 global minimum 的连线上的点也全是 global minimum。反证：若连线上某点 $x_3$ 不是最优，它附近就有比它高的点——俯视图里连线上的点函数值比两端还高，再次违反 Jensen。</p>
+<h3>利好三：凸性容易被操作保留</h3>
+<figure class="p-img"><img src="assets/l1p37.png" alt="课件：正加权和保凸" loading="lazy"><figcaption>课件 p37：正加权和保凸——范数的加权和、$\|x\|^2 + |x|$ 之和都是凸的。</figcaption></figure>
+<div class="table-wrap"><table>
+<tr><th>操作</th><th>结论</th><th>论证要点</th></tr>
+<tr><td>正加权和 $\sum_i w_i f_i$（$w_i \ge 0$）</td><td>✓ 保凸</td><td>$\|x\|^2$、$|x|$ 都凸，加权和必凸——残差平方和（NLS）就是无数个凸函数的和</td></tr>
+<tr><td>范数 $\|\cdot\|$</td><td>✓ 都是凸函数</td><td>范数必满足三角不等式 $\|a+b\| \le \|a\|+\|b\|$；代入 $\|\theta a + (1-\theta)b\| \le \theta\|a\|+(1-\theta)\|b\|$——正是 Jensen。1/2/∞ 范数、绝对值（=1 范数）全凸</td></tr>
+<tr><td>仿射复合 $f(Ax+b)$</td><td>✓ 保凸</td><td>变量代回 Jensen 不等式即证；也可从 epigraph 看：凸集在仿射变换下仍是凸集</td></tr>
+<tr><td>逐点最大 $\max_i f_i$</td><td>✓ 保凸</td><td>对每个 $f_i$ 写 Jensen，两边同时取 max：max 对整体 ≤ max 对部分再加权——正是 $g$ 的 Jensen。<strong>不光滑的凸函数常来自这里</strong>：绝对值 $=\max(x, -x)$、无穷范数 = 逐元素最大绝对值、最大特征值 $= \max_{\|v\|=1} v^\mathsf{T} A v$（固定 $v$ 时 $v^\mathsf{T}Av$ 凸）</td></tr>
+<tr><td>到凸集的距离 $\operatorname{dist}(x, C)$</td><td>✓ 保凸（$C$ 凸且闭）</td><td>$f(x) = \|x - z_x\|$，$z_x$ 是 $C$ 中离 $x$ 最近的点。用范数线性 + 三角不等式 + "C 凸所以 $\theta z_x + (1-\theta) z_y \in C$"三步推出 Jensen——注意 union 不保凸，所以这里必须具体分析</td></tr>
+<tr><td>偏最小化 $\min_y g(x, y)$</td><td>✓ 保凸（$g$ 联合凸）</td><td>设 $y_1, y_2$ 分别是 $x=a, b$ 处的最优 $y$，则 $g$ 在凸组合点的偏最小化 ≤ 在 $(y_1, y_2)$ 凸组合处的值——由 $g$ 的 Jensen 整理即得</td></tr>
+</table></div>
+</section>
+
+<section id="sec6">
+<div class="sec-head"><span class="sec-num">06</span><h2>可微凸函数的判据与二次函数形状</h2></div>
+<figure class="p-img"><img src="assets/l1p41.png" alt="课件：切线下界" loading="lazy"><figcaption>课件 p41-42：可微凸函数永远躺在任意点切线的上方——一阶条件即最优性（仅对凸函数成立）。</figcaption></figure>
+<h3>一阶条件</h3>
+<p>可微凸函数在任意点 $x$ 满足 $f(y) \ge f(x) + \nabla f(x)^\mathsf{T}(y - x)$（切线是全局下界）。推论：若 $\nabla f(x) = 0$，则对一切 $y$ 都有 $f(y) \ge f(x)$——<strong>梯度为零的点一定是全局极小值</strong>。对比：非凸函数上梯度为零可能是极小、极大或鞍点；凸函数上它必然全局最优。所以只要优化算法能找到梯度为零的点，凸函数上就直接完成任务。</p>
+<h3>二阶条件</h3>
+<p>光滑函数是凸的 <strong>⇔ Hessian 半正定</strong>（对任意 $y$，$y^\mathsf{T} \nabla^2 f(x) y \ge 0$）。对一般非凸的光滑函数：<strong>局部极小点处的 Hessian 必半正定</strong>——非凸函数在局部极小附近总能找到局部凸性（拿凸函数近似），这就是第 1 页"研究非凸也必须研究凸性"的二阶版本。</p>
+<h3>二次函数形状四分类</h3>
+<figure class="p-img"><img src="assets/l1p44.png" alt="课件：二次函数" loading="lazy"><figcaption>课件 p44：二次函数的形状由 Q 的定号性完全决定——正定/半正定/不定（鞍点）/负定。</figcaption></figure>
+<p>拿 $q(y) = \tfrac{1}{2} y^\mathsf{T} Q y$（$Q$ 为某点 Hessian）近似局部函数，$Q$ 的定号性决定一切：</p>
+<div class="table-wrap"><table>
+<tr><th>$Q$ 的性质</th><th>二次函数形状</th><th>含义</th></tr>
+<tr><td>正定（$x^\mathsf{T}Qx = 0 \Leftrightarrow x=0$）</td><td>严格凸的碗</td><td>全局/局部最小唯一</td></tr>
+<tr><td>半正定</td><td>凸但非严格（谷底平坦）</td><td>连线全是最小值——挑选困难；且水平集无界（$x \to \infty$ 函数值仍小），违反 bounded sublevel set 假设——<strong>实际做法：加正则项</strong> $\mu\|x\|^2$ 拉回来</td></tr>
+<tr><td>不定（如 $\operatorname{diag}(1, -1)$）</td><td>鞍点</td><td>鞍点很有用——很多无约束优化问题可以变成鞍点问题，用二阶导快速逼近鞍点</td></tr>
+<tr><td>负定 / 半负定</td><td>倒扣的碗</td><td>局部/全局极大值；同样可能违反水平集有界假设</td></tr>
+</table></div>
+</section>
+
+<section id="sec7">
+<div class="sec-head"><span class="sec-num">07</span><h2>强凸性、Lipschitz 常数与条件数</h2></div>
+<figure class="p-img"><img src="assets/l1p45.png" alt="课件：强凸性" loading="lazy"><figcaption>课件 p45：强凸 = 函数躺在"切线 + 二次函数 $\frac{m}{2}\|y-x\|^2$"叠加的上方，$m \gt 0$。</figcaption></figure>
+<h3>强凸（strong convexity）——给"凸的程度"定量</h3>
+<p>一般凸函数只要求躺在切线上方；<strong>强凸</strong>要求更严：存在 $m \gt 0$（多小都行，但不能为零），使</p>
+$$f(y) \;\ge\; f(x) + \nabla f(x)^\mathsf{T}(y-x) + \tfrac{m}{2}\|y-x\|^2$$
+<p>即函数躺在"线性切线 + 二次函数"两件叠加的上方——曲率比这个二次函数更强的函数才是强凸。Hessian 存在时：对 Hessian 取特征值分解，<strong>最小特征值 $\gt 0$（严格正定）⇒ 强凸</strong>，可取 $m = \lambda_{\min}$。</p>
+<p>强凸的用途：在非凸优化里<strong>判别局部极小值的类别、决定优化算法的收敛速率</strong>——局部极小附近若 Hessian 严格正定（局部强凸），一般算法收敛更快；半正定的平坦谷底则收敛慢。分析不同算法在不同情形的局部收敛速率，正是通过引入一个替代的凸函数 $f$ 来做的。</p>
+<h3>Lipschitz 常数——从上界包住函数</h3>
+<p>若梯度满足 $\|\nabla f(x) - \nabla f(y)\| \le M \|x - y\|$（任意两点的梯度差不超过距离的 $M$ 倍），$M$ 称为 Lipschitz 常数。由它可推出二次<strong>上界</strong>：</p>
+$$f(y) \;\le\; f(x) + \nabla f(x)^\mathsf{T}(y-x) + \tfrac{M}{2}\|y-x\|^2$$
+<p>与强凸的下界配对：<strong>强凸给下界、Lipschitz 给上界，函数被两个二次函数夹在中间</strong>——凸的强度被定量刻画。特别地，在梯度为零的点：$0 \le f(y) - f(x^\star) \le \tfrac{M}{2}\|y - x^\star\|^2$。</p>
+<h3>条件数（condition number）——决定要不要用高阶信息</h3>
+<figure class="p-img"><img src="assets/l1p47.png" alt="课件：条件数" loading="lazy"><figcaption>课件 p47：条件数的三种定义——光滑用 Hessian 奇异值比、可导用 $M/m$、不可微用等高线椭圆长短轴比。</figcaption></figure>
+<div class="table-wrap"><table>
+<tr><th>函数类型</th><th>条件数定义</th></tr>
+<tr><td>光滑（Hessian 存在）</td><td>Hessian 做 SVD，最大奇异值 / 最小奇异值</td></tr>
+<tr><td>可导但无 Hessian</td><td>梯度的 Lipschitz 常数 $M$ / 强凸常数 $m$</td></tr>
+<tr><td>一般不可微凸函数</td><td>局部极小附近等高线拟合椭圆的长轴 / 短轴</td></tr>
+</table></div>
+<p>条件数的作用：<strong>决定优化算法是否需要利用函数的曲率信息</strong>。条件数小的函数，简单算法也收敛很快；条件数大（等高线是又长又扁的椭圆）时，不利用曲率的算法无法快速收敛——后面分析算法收敛特性时它是最有用的指标之一。</p>
+<div class="demo-frame">
+<svg id="opt2" viewBox="0 0 640 200" role="img" aria-label="条件数对比">
+  <g transform="translate(30,10)">
+    <ellipse cx="140" cy="110" rx="38" ry="38" fill="none" stroke="#2563eb" stroke-width="1.5" opacity="0.6"/>
+    <ellipse cx="140" cy="110" rx="26" ry="26" fill="none" stroke="#2563eb" stroke-width="1.5" opacity="0.45"/>
+    <ellipse cx="140" cy="110" rx="14" ry="14" fill="none" stroke="#2563eb" stroke-width="1.5" opacity="0.3"/>
+    <circle cx="140" cy="110" r="3" fill="#2563eb"/>
+    <path id="o2-path" d="" fill="none" stroke="#16a34a" stroke-width="2.5" opacity="0"/>
+    <circle id="o2-ball" cx="120" cy="60" r="5" fill="#f59e0b" opacity="0"/>
+    <text x="140" y="178" text-anchor="middle" class="svg-lab">κ ≈ 1（圆）</text>
+  </g>
+  <g transform="translate(360,10)">
+    <ellipse cx="140" cy="110" rx="95" ry="26" fill="none" stroke="#2563eb" stroke-width="1.5" opacity="0.6"/>
+    <ellipse cx="140" cy="110" rx="65" ry="18" fill="none" stroke="#2563eb" stroke-width="1.5" opacity="0.45"/>
+    <ellipse cx="140" cy="110" rx="36" ry="10" fill="none" stroke="#2563eb" stroke-width="1.5" opacity="0.3"/>
+    <circle cx="140" cy="110" r="3" fill="#2563eb"/>
+    <text x="140" y="178" text-anchor="middle" class="svg-lab">κ ≫ 1（长椭圆）</text>
+  </g>
+</svg>
+<div class="demo-bar">
+  <button class="btn" data-replay="opt2">↻ 重播</button>
+  <span id="opt2-status" class="demo-note"></span>
+</div>
+<div class="demo-note">条件数与梯度下降路径</div>
+</div>
+</section>
+
+<section id="sec8">
+<div class="sec-head"><span class="sec-num">08</span><h2>次微分：非光滑凸函数的优化</h2></div>
+<figure class="p-img"><img src="assets/l1p48.png" alt="课件：次微分" loading="lazy"><figcaption>课件 p48-51：次微分定义、绝对值函数例子、二维分段函数的次梯度可视化。</figcaption></figure>
+<h3>次梯度的定义</h3>
+<p>不是所有凸函数都可微。对不可微点：可微处包络线就是切线；不可微点（左导数 $g_1$、右导数 $g_2$）的"切线"可以取两者之间的任意一条——<strong>次微分 $\partial f(x)$ 就是这些包络超平面斜率的集合</strong>，等价定义为<strong>方向导数的凸包</strong>（高维时是所有方向导数构成的凸集）。</p>
+<h3>最优性条件：$0 \in \partial f(x)$</h3>
+<p>可微凸函数的最优性条件是 $\nabla f = 0$；对不可微点则换成：<strong>零元素属于次梯度集合</strong>。例：$|x|$ 在 0 处左导 $-1$、右导 $+1$，凸包是 $[-1, 1]$——$0$ 属于其中，所以 0 是全局极小。二维分段函数同理：分片区域交汇点的次梯度是各区域梯度向量的凸包，包含零向量者即为全局最优。</p>
+<h3>关键警告：负次梯度不一定是下降方向！</h3>
+<p>光滑函数沿负梯度走必下降；<strong>非光滑函数沿"负的某个次梯度元素"走反而可能上升</strong>——取的次梯度元素贴着等高线切向时，负方向会往上爬。这是非光滑优化困难的根源。</p>
+<p><strong>解法</strong>：非光滑性通常来自 max、绝对值等分段光滑结构（知道自己在哪几个分段的边界上）。此时<strong>最速下降方向 = 次梯度集合中模长最小的元素的负方向</strong>——它可以通过解一个小 QP 解析求出。沿这个方向走，而不是沿着次梯度集合里的元素来回震荡。这个结论在知道非光滑点位置时可以把 steepest descent direction 显式求出来。</p>
+<h3>梯度单调性——牛顿法稳定性的基石</h3>
+<p>凸函数（不论可微与否）都有<strong>(次)梯度单调性</strong>：任意两点满足 $(x - y)^\mathsf{T}(\nabla f(x) - \nabla f(y)) \ge 0$。推导：把 $x$ 处与 $y$ 处的切线下界不等式相加，消去 $f(x) + f(y)$ 即得。对次梯度把梯度换成次梯度元素同样成立。后面讲牛顿法时，<strong>让算法更稳定正是靠这条性质</strong>——它是必不可少的一环。</p>
+</section>
+
+<div class="summary-grid">
+<div class="sum-card"><h3>本页要点</h3><p>Hessian = 梯度的 Jacobian；二次模型 = 一阶 + 二阶 Taylor；凸函数 ⇔ epigraph 凸 ⇔ Jensen；局部最优即全局最优、argmin 集凸、凸性易保留（加权和/仿射/逐点最大/距离/偏最小化/范数）；梯度零点即全局最优（凸函数独有）；Hessian 半正定 ⇔ 凸；强凸给下界、Lipschitz 给上界、条件数 = 两者之比；次微分 = 方向导数凸包，$0 \in \partial f$ 为最优性条件，负次梯度不一定下降（取模长最小元素的负方向才对）。</p></div>
+<div class="sum-card"><h3>下一页</h3><p>第 3 页 · 无约束优化入门——最速下降与阻尼牛顿法：非凸函数怎么迭着走。</p></div>
+<div class="sum-card"><h3>贯穿线索</h3><p>本页的强凸/Lipschitz/条件数三件套是第 3-4 页所有算法收敛分析的语言；梯度单调性在第 4 页牛顿法稳定性里兑现。</p></div>
+</div>
+
+<div class="chapter-nav">
+<a href="../01-foundations/index.html"><div class="cn-label">← 上一页</div><div class="cn-title">第 1 页 · 导论与凸集</div></a>
+<a href="../03-descent/index.html"><div class="cn-label">下一页 →</div><div class="cn-title">第 3 页 · 无约束优化入门</div></a>
+</div>
+
+</main>
+
+<footer>
+  <div class="container sources">
+    <h2>资料来源</h2>
+    <ol>
+      <li>
+        <span class="src-title">第一章/字幕/8.High-OrderInfoofFunctions、9.ConvexFunctionProperty（转写整理）；课件《L1-Numerical Optimization in Robotics》p22-51。</span>
+        <span class="src-url">本地课件资料（路径不公开）</span>
+      </li>
+    </ol>
+  </div>
+</footer>
+
+<script src="../../../_shared/site.js"></script>
+<script src="assets/opt2-cond.js?v=1"></script>
+</body>
+</html>

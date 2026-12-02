@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 5 页 · 共轭梯度与牛顿 CG | 机器人中的数值优化</title>
+<link rel="stylesheet" href="../../../_shared/style.css">
+<style>
+  figure.p-img { margin:16px 0; max-width:820px; }
+  figure.p-img img { width:100%; height:auto; border:1px solid var(--rule); border-radius:8px; background:var(--bg2); }
+  figure.p-img figcaption { font-size:0.85rem; color:var(--muted); margin-top:8px; line-height:1.6; }
+</style>
+</head>
+<body>
+<div class="crumb">
+  <div class="container">
+    <a id="nav-home-link" href="../../../index.html">← 返回总目录</a>
+    <span class="crumb-path"><a href="../">机器人中的数值优化</a> / 第 5 页</span>
+  </div>
+</div>
+
+<header class="hero">
+  <div class="container">
+    <div class="kicker">Course 09 · EI75《机器人中的数值优化》</div>
+    <h1>共轭梯度与牛顿 CG</h1>
+    <p class="sub">一阶方法的两种定义 · Hessian-vector product · 线性共轭梯度 · 截断牛顿法 · L-BFGS vs Newton-CG · 应用：平滑导航路径生成 —— EI75 第 2 讲收尾（视频 20-22）</p>
+    <div class="badges">
+      <span class="badge">汪哲培 主讲</span><span class="badge">3 视频 · 60min</span><span class="badge">课件 p34-62</span>
+    </div>
+  </div>
+</header>
+
+<main class="container has-math">
+<nav class="toc container">
+  <a href="#sec1">一阶方法的两种定义与方法谱系</a>
+  <a href="#sec2">Hessian-vector product：两次梯度的事</a>
+  <a href="#sec3">线性共轭梯度：看不见 A 的线性求解器</a>
+  <a href="#sec4">牛顿 CG 与截断牛顿法</a>
+  <a href="#sec5">L-BFGS vs Newton-CG：怎么选</a>
+  <a href="#sec6">应用：平滑导航路径生成</a>
+  <a href="#sec7">非光滑优化的停机准则</a>
+</nav>
+
+<section id="sec1">
+<div class="sec-head"><span class="sec-num">01</span><h2>一阶方法的两种定义与方法谱系</h2></div>
+<figure class="p-img"><img src="assets/l2p34.png" alt="课件：方法谱系" loading="lazy"><figcaption>课件 p34：横轴每步代价、纵轴收敛快慢——牛顿最快最贵，梯度最便宜最慢；拟牛顿与牛顿 CG 是工程 first choice。</figcaption></figure>
+<p>"一阶方法"有<strong>两种常见定义</strong>，聊算法归属前先分清：</p>
+<div class="pt-list">
+<li><span><strong>按需要的信息</strong>：只需 $f(x)$ 与 $\nabla f(x)$ 就能完成优化——梯度下降、加速梯度法、拟牛顿法都属于这个口径</span></li>
+<li><span><strong>按增量的线性表示</strong>（学术研究常用）：$x_k - x_0$ 永远可以表示为<strong>所有历史梯度</strong>（$x_0, x_1, \dots, x_{k-1}$ 处的梯度）的线性组合——叫 first-order update。这个口径下<strong>只有梯度下降和加速方法</strong>（FGM/AGM、Nesterov、moment 类）算一阶方法。这个条件其实就是"路径是某个一阶常微分方程的离散化"</span></li>
+</div>
+<p><strong>加速方法</strong>（Nesterov / 动量类）是对传统梯度下降的改进，防止震荡过大——在不改变假设的前提下完成更高的收敛速率，有的被称为"最优一阶方法"（在给定假设下收敛速率不能再改善）。但它们没有利用更高阶信息，改进有限——工程上有比它们更好的替代（本课不展开）。</p>
+<p><strong>拟牛顿与牛顿 CG 为什么值得学</strong>：只需 $O(n)$ 量级的 Hessian 信息（拟牛顿从梯度差拟合、牛顿 CG 精确算 $O(n)$ 个 Hessian-vector product）就能获得远超一阶方法的收敛速率，而每步代价远小于牛顿法（且比梯度法高得可忽略）。把"收敛速率 × 每步代价"乘起来看实际收敛表现——<strong>它们是工程实践里的 first choice</strong>。当然若 $f$ 的求值本来就极 cheap（一万次迭代也只要一两毫秒），简单一阶方法也可以占优——权衡是相对的。</p>
+</section>
+
+<section id="sec2">
+<div class="sec-head"><span class="sec-num">02</span><h2>Hessian-vector product：两次梯度的事</h2></div>
+<figure class="p-img"><img src="assets/l2p36.png" alt="课件：复杂度关系" loading="lazy"><figcaption>课件 p36-38：f / ∇f / Hessian 的复杂度阶梯，以及 Hessian-vector product 的例外。</figcaption></figure>
+<p>复杂度阶梯（cheap gradient theory 等经典结论）：算 $f$ 与算 $\nabla f$ 的复杂度是<strong>常数倍</strong>关系（4-9 倍）——$f$ 是 $O(n)$ 时梯度也至少 $O(n)$；算 Hessian 至少 $O(n^2)$（对称也要 $n^2/2$ 个元素）；求逆 / 解方程组 $O(n^3)$。所以大家倾向于只算 $f$ 与 $\nabla f$。</p>
+<p><strong>但有一个好消息</strong>：Hessian 与<strong>给定常向量</strong> $\sigma$ 的乘积 $H \sigma$，可以<strong>精确地</strong>以只比算梯度贵常数倍的复杂度算出来。推导：定义 $h(\alpha) = \nabla f(x + \alpha\sigma)$，对 $\alpha$ 一阶泰勒展开 $h(\alpha) = h(0) + \alpha\, h'(0) + o(\alpha)$，其中 $h'(0) = \nabla^2 f(x)\, \sigma$——所以</p>
+$$\nabla^2 f(x)\, \sigma \;=\; \frac{\nabla f(x + \alpha\sigma) - \nabla f(x)}{\alpha} + o(\alpha)$$
+<p>即<strong>算两次梯度（一次在 $x$、一次在 $x+\alpha\sigma$）做差分</strong>，就得到 Hessian-vector product——精确值与差分同复杂度。这个接口是下一节牛顿 CG 的基石。</p>
+<p>但我们要算的其实是 <strong>inverse</strong> Hessian vector product $H^{-1}(-\nabla f)$（牛顿步）——手里只有 $H\sigma$ 接口，怎么解？这正是线性共轭梯度登场的位置。</p>
+</section>
+
+<section id="sec3">
+<div class="sec-head"><span class="sec-num">03</span><h2>线性共轭梯度：看不见 A 的线性求解器</h2></div>
+<figure class="p-img"><img src="assets/l2p40.png" alt="课件：线性CG" loading="lazy"><figcaption>课件 p39-46：CG 的本质是一种 linear solver——只需调用"算 Ax"的接口，不需访问 A 的元素。</figcaption></figure>
+<p>先纠正一个常见误解：共轭梯度（CG）<strong>不是一种专门的优化方法</strong>——本节讲的是<strong>线性共轭梯度</strong>，它是一种求解 $Ax = b$ 的 <strong>linear solver</strong>。它的特点：不需要显式知道 $A$——<strong>不能访问 $A$ 的任何元素</strong>，只有一个接口 $\gamma(x) = Ax$（给任意向量返回乘积），调几次接口就能把 $x$ 求出来。</p>
+<h3>把线性方程组变成二次函数</h3>
+<p>$\tfrac{1}{2}x^\mathsf{T}Ax - b^\mathsf{T}x$ 的梯度恰好是 $Ax - b$——所以 <strong>解 $Ax=b$ = minimize 这个二次函数</strong>（等高线是二次曲面，$Ax=b$ 的解就是最低点）。于是问题变成二次模型的 minimization。两条老路都不行：用最速下降迭代——$A$ 条件数大时收敛很慢，且数值算法要迭代无穷多次才 exact；用牛顿法——要 $A$ 求逆，但求逆本来就是我们绕开的东西。需要一个介于两者之间的方法：<strong>共轭方向</strong>。</p>
+<h3>共轭方向与有限步收敛</h3>
+<p>CG 构造一组彼此"$A$-共轭"的搜索方向（$d_i^\mathsf{T} A d_j = 0,\ i \ne j$）——沿这组方向依次精确线搜索，每一步都在"消掉"一个方向上的误差分量。<strong>对 $n$ 维严格正定的 $A$，最多 $n$ 步精确收敛到解</strong>（无舍入误差时）；配合 $A$-共轭的递推更新，每步只需一次接口调用 $\gamma(x)$ 与向量的内积运算。条件数大时 CG 步数会增加（与 $\sqrt{\kappa}$ 相关），但每步极轻——这就是"看不见 A 的线性求解器"：整个算法只用了 $Ax$ 接口、$b$、与向量运算。</p>
+<figure class="p-img"><img src="assets/l2p43.png" alt="课件：CG迭代" loading="lazy"><figcaption>课件 p43-50：CG 的方向构造与递推——每步一次 Ax 接口调用。</figcaption></figure>
+<div class="demo-frame">
+<svg id="opt5" viewBox="0 0 640 210" role="img" aria-label="CG消元">
+  <g transform="translate(40,8)">
+    <ellipse cx="150" cy="100" rx="105" ry="36" fill="none" stroke="#2563eb" stroke-width="1.5" opacity="0.55"/>
+    <ellipse cx="150" cy="100" rx="70" ry="24" fill="none" stroke="#2563eb" stroke-width="1.5" opacity="0.4"/>
+    <ellipse cx="150" cy="100" rx="35" ry="12" fill="none" stroke="#2563eb" stroke-width="1.5" opacity="0.28"/>
+    <circle cx="150" cy="100" r="3" fill="#2563eb"/>
+    <path id="o5-sd" d="M 30 38 L 226 60 L 82 82 L 218 96 L 100 108" fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="5 4" opacity="0"/>
+    <text x="150" y="180" text-anchor="middle" class="svg-lab">最速下降（灰虚线 · 锯齿）</text>
+  </g>
+  <g transform="translate(380,8)">
+    <ellipse cx="150" cy="100" rx="105" ry="36" fill="none" stroke="#2563eb" stroke-width="1.5" opacity="0.55"/>
+    <ellipse cx="150" cy="100" rx="70" ry="24" fill="none" stroke="#2563eb" stroke-width="1.5" opacity="0.4"/>
+    <ellipse cx="150" cy="100" rx="35" ry="12" fill="none" stroke="#2563eb" stroke-width="1.5" opacity="0.28"/>
+    <circle cx="150" cy="100" r="3" fill="#2563eb"/>
+    <path id="o5-cg" d="M 30 38 L 150 88 L 150 100" fill="none" stroke="#16a34a" stroke-width="2.2" opacity="0"/>
+    <text x="150" y="180" text-anchor="middle" class="svg-lab">共轭梯度（2 个共轭方向）</text>
+  </g>
+</svg>
+<div class="demo-bar">
+  <button class="btn" data-replay="opt5">↻ 重播</button>
+  <span id="opt5-status" class="demo-note"></span>
+</div>
+<div class="demo-note">共轭方向逐步消元 vs 最速下降锯齿</div>
+</div>
+</section>
+
+<section id="sec4">
+<div class="sec-head"><span class="sec-num">04</span><h2>牛顿 CG 与截断牛顿法</h2></div>
+<figure class="p-img"><img src="assets/l2p51.png" alt="课件：牛顿CG" loading="lazy"><figcaption>课件 p51-53：把牛顿法里的 $Hd = -g$ 换成 CG 模块——Hessian-free 的牛顿步。</figcaption></figure>
+<p>组合方式水到渠成：牛顿法里要解 $Hd = -g$（$d^\star$ 是牛顿步），但我们<strong>不想算也不想存 Hessian</strong>——用接口 $A = \nabla^2 f$（即上一节的 Hessian-vector product，便宜）跑 CG，把牛顿步精确或近似地解出来。</p>
+<h3>最重要的技能（没有之一）：inexact solve</h3>
+<p>$Hd = -g$ <strong>不必精确求解</strong>——只要解 $\tilde d$ 与精确解 $d^\star$ 的距离 $\|\tilde d - d^\star\|$ 与 $\|\nabla f\|$ 同阶（$\nabla f \to 0$ 时解的精度跟着提高）就行——满足这个条件的牛顿法<strong>收敛得跟精确求解一样快</strong>。工程实现：取</p>
+$$(\nabla^2 f + \epsilon I)\, d = -\nabla f, \qquad \epsilon = \tfrac{1}{100}\,\|\nabla f\|_\infty$$
+<p>$g$ 大时（如 $10^2$）$\tilde d$ 与 $d^\star$ 可以差很远没关系；靠近局部极小时 $\epsilon$ 永远比 $g$ 小两个数量级，方程近似精确——让牛顿的线性系统<strong>不要算得太精确</strong>，省下的全是算力。</p>
+<h3>截断牛顿（truncated Newton）：负曲率怎么办</h3>
+<p>内部 CG 迭代中以<strong>零为初值</strong>（从模长零出发逐步逼近最好的牛顿步，保证稳定）。发现负曲率（$d_j^\mathsf{T} H d_j \lt 0$）时分两种处理：</p>
+<div class="pt-list">
+<li><span><strong>第一次迭代就遇到</strong>（$j = 1$）：直接用最速下降 $d_1 = -\nabla f$——离最优解还很远（近处 Hessian 不会不定）</span></li>
+<li><span><strong>后续迭代遇到</strong>：立即 break，取 $d_j = d_{j-1}$（上一轮还没"变坏"的方向）作为修正牛顿步——沿负曲率方向继续优化可能得到让函数上升的"精确牛顿步"，所以截断</span></li>
+</div>
+<p>这个内部的截断 CG 模块，让整个方法得名 <strong>truncated Newton method（截断牛顿法）</strong>——取尽可能接近牛顿步、但只保留正曲率部分的方向，保证 search direction 一定是 decent direction。</p>
+</section>
+
+<section id="sec5">
+<div class="sec-head"><span class="sec-num">05</span><h2>L-BFGS vs Newton-CG：怎么选</h2></div>
+<p>在 66 维物理分子动力学模拟与 1704 维模拟两个问题上对比：两者梯度下降曲线都陡，但 <strong>Newton-CG 收敛更快、且能达到更低的梯度范数</strong>——L-BFGS 基本到 $10^{-6}$ 就停滞，Newton-CG 可以到 $10^{-8}$ 甚至 $10^{-10}$。</p>
+<p>这背后是一条<strong>工程规律</strong>：只用 $f$ 与 $\nabla f$ 的算法，基本很难把梯度范数压到 $10^{-8}$ 以下；只有显式计算了部分 Hessian 信息（Hessian-vector product）的算法才能到 $10^{-10}$、$10^{-12}$ 以下。选型口诀：</p>
+<div class="pt-list">
+<li><span><strong>L-BFGS</strong>：适用面更广（完全不需要 Hessian-vector product，非光滑也能上），但梯度范数可能下不去——<strong>默认首选</strong></span></li>
+<li><span><strong>Newton-CG</strong>：需要更多（要求能算 Hessian-vector product、函数光滑），但收敛更快、精度更深——<strong>高精度需求时换它</strong></span></li>
+</div>
+<p>一个正常现象：两个方法只保证 $f$ 单调下降，<strong>不保证梯度范数单调</strong>——收敛曲线上 $\|\nabla f\|$ 有起伏是正常的，总体趋于零即可。</p>
+</section>
+
+<section id="sec6">
+<div class="sec-head"><span class="sec-num">06</span><h2>应用：平滑导航路径生成</h2></div>
+<figure class="p-img"><img src="assets/l2p54.png" alt="课件：应用" loading="lazy"><figcaption>课件 p54-56：平滑导航轨迹生成——把 RRT* 的折线路径变成又安全又光滑的 smooth path。</figcaption></figure>
+<p>背景：RRT* 这类采样算法生成低维（2D/3D）<strong>折线段路径</strong>，非光滑处会让移动机器人的跟踪性能大打折扣——需要生成<strong>又安全又光滑</strong>的路径。做法：无约束优化（正是上一页 L-BFGS 的用武之地）。</p>
+<h3>三次样条（minimum stretch energy）参数化</h3>
+<figure class="p-img"><img src="assets/l2p56.png" alt="课件：三次样条" loading="lazy"><figcaption>课件 p56-61：三次样条参数化与 stretch energy 的构造。</figcaption></figure>
+<p>路径参数化用<strong>三次样条（minimum energy）</strong>：多段三次多项式经过节点 $x_0, \dots, x_N$，最小化 $\int \|p''(s)\|^2 \mathrm{d}s$（二阶导范数平方沿参数的积分）——其 minimizer 必为三次多项式。约束条件：</p>
+<div class="pt-list">
+<li>相邻段 $C^2$ 连续：第 $i-1$ 段末尾的位置、速度、加速度分别等于第 $i$ 段开始的位置、速度、加速度</li>
+<li>边界条件：第一段开始与第 $N$ 段末尾的速度为零</li>
+<li>经过全部节点 $x_0 \dots x_N$</li>
+</div>
+<p>关键结构：中间节点的速度 $d_1, \dots, d_{N-1}$ 由节点位置通过一个<strong>带状矩阵</strong>方程确定（$d_0 = d_N = 0$）；每段多项式系数 $A, B, C, D$ 又由位置与速度决定——<strong>整条轨迹是 $x$ 向量的函数</strong>：给定点列，唯一确定一条 minimum-energy 轨迹。</p>
+<h3>能量 + 势场：无约束优化的 objective</h3>
+<p><strong>能量项</strong>：stretch energy $= \sum_i \int \|p_i''\|^2$——关于多项式系数是<strong>二次型</strong>（解析形式可手动推出来），让路径尽可能顺滑。<strong>安全项（potential）</strong>：障碍物取圆形/圆柱（圆心 $o_j$、半径 $R_j$），要求 $\|x_i - o_j\| \gt R_j$；穿透时按深度惩罚——$\max(0, R_j - \|x_i - o_j\|)$ 对所有路径点与障碍物求和。这是一个<strong>非光滑的势场</strong>，用简单的方式完成"collision-free"约束。</p>
+<p>objective = energy（光滑二次型）+ potential（非光滑）——非凸非光滑，正是第 4 页终极配方（L-BFGS + Lewis-Overton line search）的目标场景：<strong>既保持顺滑，又与圆柱障碍物不碰撞</strong>。</p>
+<h3>作业</h3>
+<p>两部分：① 补全 L-BFGS 算法的关键功能；② 用补全后的求解器求这个优化问题——需要<strong>手动推导 energy function 的解析表达式</strong>并代码实现、potential 的解析式与实现、以及<strong>两者各自的梯度</strong>，让问题能被优化算法直接求解；可视化模块会提供。</p>
+</section>
+
+<section id="sec7">
+<div class="sec-head"><span class="sec-num">07</span><h2>非光滑优化的停机准则</h2></div>
+<p>一个容易踩的坑：非光滑函数<strong>不能用梯度范数做停机准则</strong>——最优解处次梯度集合包含零但单个次梯度不一定趋零，$\|\nabla f\|$ 下不去。改用<strong>函数值相对下降</strong>：三步之前的 $f_{old}$ 与当前 $f$ 之差的绝对值除以 $f$，过小则认为"降不动了"，停止迭代。</p>
+<p>本讲小结：Hessian-free optimization 的两大方法（L-BFGS 及其扩展、Newton-CG / 截断牛顿）及对比；非光滑与非凸下怎么保证稳定 work、保证全局收敛到梯度为零的点而不发散；梯度范数要下到 $10^{-6}$ 或 $10^{-10}$ 各该用什么方案；以及平滑导航轨迹生成的完整应用——既有较新文献的严谨做法，也有有 paper 依据的工程考量。</p>
+</section>
+
+<div class="summary-grid">
+<div class="sum-card"><h3>本页要点</h3><p>一阶方法两种定义（信息口径 vs 线性组合口径）；Hessian-vector product = 两次梯度差分；CG 是解 Ax=b 的 linear solver（Ax 接口 + 二次函数化 + 共轭方向 n 步精确收敛）；牛顿 CG = CG 解 $Hd=-g$，inexact solve 是最重要技能（$\epsilon I$ 修正 + 精度随 $\|g\|$ 降）；负曲率截断 → truncated Newton；工程规律：只用 f/∇f 难到 1e-8 以下；应用 = 三次样条 stretch energy（二次型）+ 非光滑 potential，L-BFGS 求解；非光滑停机用函数值相对下降不用梯度范数。</p></div>
+<div class="sum-card"><h3>下一页</h3><p>第 6 页 · 约束优化：定义、分类与低维 LP/QP。</p></div>
+<div class="sum-card"><h3>贯穿线索</h3><p>本页"解方程组不求逆"的思想在第 3 页已出现、第 6-7 页（KKT 系统）继续兑现；平滑路径生成的样条+势场结构在第 8 页 TOPP 里以锥规划形式再度升级。</p></div>
+</div>
+
+<div class="chapter-nav">
+<a href="../04-quasinewton/index.html"><div class="cn-label">← 上一页</div><div class="cn-title">第 4 页 · 拟牛顿法家族</div></a>
+<a href="../06-constrained/index.html"><div class="cn-label">下一页 →</div><div class="cn-title">第 6 页 · 约束优化入门</div></a>
+</div>
+
+</main>
+
+<footer>
+  <div class="container sources">
+    <h2>资料来源</h2>
+    <ol>
+      <li>
+        <span class="src-title">第二章/字幕/20.线性共轭梯度法、21.牛顿共轭梯度法、22.应用：平滑导航路径生成（转写整理）；课件《L2-Numerical Optimization in Robotics》p34-62。</span>
+        <span class="src-url">本地课件资料（路径不公开）</span>
+      </li>
+    </ol>
+  </div>
+</footer>
+
+<script src="../../../_shared/site.js"></script>
+<script src="assets/opt5-cg.js?v=1"></script>
+</body>
+</html>

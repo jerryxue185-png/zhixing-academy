@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 1 页 · 导论与凸集 | 机器人中的数值优化</title>
+<link rel="stylesheet" href="../../../_shared/style.css">
+<style>
+  figure.p-img { margin:16px 0; max-width:820px; }
+  figure.p-img img { width:100%; height:auto; border:1px solid var(--rule); border-radius:8px; background:var(--bg2); }
+  figure.p-img figcaption { font-size:0.85rem; color:var(--muted); margin-top:8px; line-height:1.6; }
+</style>
+</head>
+<body>
+<div class="crumb">
+  <div class="container">
+    <a id="nav-home-link" href="../../../index.html">← 返回总目录</a>
+    <span class="crumb-path"><a href="../">机器人中的数值优化</a> / 第 1 页</span>
+  </div>
+</div>
+
+<header class="hero">
+  <div class="container">
+    <div class="kicker">Course 09 · EI75《机器人中的数值优化》</div>
+    <h1>导论与凸集</h1>
+    <p class="sub">数学优化的骨架 · 两大默认假设 · 机器人应用四连 · 凸集与凸包 · 锥与半正定锥 —— EI75 第 1 讲（Introduction + Convex Sets）</p>
+    <div class="badges">
+      <span class="badge">汪哲培 主讲</span><span class="badge">2 视频 · 45min</span><span class="badge">课件 p3-21</span>
+    </div>
+  </div>
+</header>
+
+<main class="container has-math">
+<nav class="toc container">
+  <a href="#sec1">课程导论：为谁而开，讲什么</a>
+  <a href="#sec2">数学优化的骨架与两大默认假设</a>
+  <a href="#sec3">机器人中的应用四连</a>
+  <a href="#sec4">凸集：定义、凸组合与凸包</a>
+  <a href="#sec5">常见凸几何速判</a>
+  <a href="#sec6">锥与半正定锥</a>
+  <a href="#sec7">保凸操作与不保凸操作</a>
+</nav>
+
+<section id="sec1">
+<div class="sec-head"><span class="sec-num">01</span><h2>课程导论：为谁而开，讲什么</h2></div>
+<p>这门课的主讲汪哲培博士期间做通用机器人的自主导航与运动规划。课程的定位很明确：<strong>给机器人方向有优化问题求解需求、但不知道怎么下手的学员</strong>，让大家对一般的凸的、非凸的、光滑的、非光滑的、有约束的、无约束的问题，以及一类有特殊结构的凸问题，都能快速上手、有效求解。</p>
+<p>全课五次课的知识脉络（本课程对应整理为 8 页）：</p>
+<div class="table-wrap"><table>
+<tr><th>讲次</th><th>主题</th><th>解决的问题</th></tr>
+<tr><td>L1（本页 + 第 2 页）</td><td>基础知识：凸性 + 无约束优化入门</td><td>最速下降、阻尼牛顿法；为什么要懂凸性</td></tr>
+<tr><td>L2</td><td>无约束优化进阶</td><td>拟牛顿 / BFGS / L-BFGS 家族、非光滑处理、共轭梯度；应用：平滑路径生成</td></tr>
+<tr><td>L3</td><td>约束优化</td><td>LP / QP 分类与低维高效算法、序列无约束化、KKT / PHR</td></tr>
+<tr><td>L4</td><td>约束优化的机器人应用</td><td>控制分配、碰撞距离、NMPC；锥扩展与时间最优路径参数化</td></tr>
+<tr><td>L5</td><td>进阶专题</td><td>平滑技术、伴随敏感性分析、线性求解器、优化软件生态</td></tr>
+</table></div>
+<p>课程特点：讲师会给大量<strong>形象化的图</strong>，对着图讲性质与知识点——本页的可视化动图延续这一风格。</p>
+<h3>四本参考书（Reading List）</h3>
+<figure class="p-img"><img src="assets/l1p3.png" alt="课件：参考书清单" loading="lazy"><figcaption>课件 p3：四本 reading list。第一本对中文读者最友好，第二本看数值实现，第三本看理论，第四本看锥优化。</figcaption></figure>
+<ol class="pt-list">
+<li><span><strong>《凸优化：算法与理论》</strong>（文再文团队，中文）：对国内学员最友好的入门书，收录很多较新的算法理论与具体流程</span></li>
+<li><span><strong>Nocedal &amp; Wright《Numerical Optimization》</strong>：理论全面之外，特别关注<strong>数值实现</strong>——程序里用的是有限精度浮点数，会引发一系列稳健性问题；这本书教你如何规避浮点误差带来的数值问题，工程实践价值最高</span></li>
+<li><span><strong>Convex Optimization 理论巨著</strong>：从光滑到非光滑到结构优化，理论知识点覆盖最全，思路清晰，适合对理论有兴趣的读者</span></li>
+<li><span><strong>锥优化（Conic Programming）专著</strong>：对锥规划及多项式时间复杂度的内点算法有透彻分析</span></li>
+</div>
+<p>讲师强调：四本书不是互相独立的，是一份互相补充的 reading list，可重点看前三本。</p>
+</section>
+
+<section id="sec2">
+<div class="sec-head"><span class="sec-num">02</span><h2>数学优化的骨架与两大默认假设</h2></div>
+<h3>优化问题的五要素</h3>
+<figure class="p-img"><img src="assets/l1p4.png" alt="课件：数学优化定义" loading="lazy"><figcaption>课件 p4：数学优化问题的标准形式——优化变量 $x$、目标函数 $f$、不等式约束 $g$、等式约束 $h$、最优解 $x^\star$。</figcaption></figure>
+<p>一个数学优化问题（mathematical optimization，与 mathematical programming 等价）由五部分组成：</p>
+<div class="pt-list">
+<li>$x \in \mathbb{R}^n$：<strong>优化变量</strong>（optimization variables）</li>
+<li>$f_0(x)$：<strong>目标函数</strong>——为每个 $x$ 赋一个"越小越好"的值</li>
+<li>$f_i(x) \le 0$：<strong>不等式约束</strong>——比如 $g(x) = (x_1-1)^2 + x_2^2 - 1 \le 0$ 描述一个以 $(1,0)$ 为圆心的圆形区域，我们只在圆内找 $f$ 的最小值，圆外不感兴趣</li>
+<li>$h_i(x) = 0$：<strong>等式约束</strong>——比如三维空间里的球面 $x_1^2+x_2^2+x_3^2-1=0$，$x$ 要在曲面上"滑动"；两个等式（再加一个平面方程）的交就是一条曲线，感兴趣的区域进一步收窄</li>
+<li>$x^\star$：<strong>最优解</strong>——在所有满足约束的 <strong>feasible solution（可行解）</strong>中，具有最低 $f$ 值的那一个（或某一些）</li>
+</div>
+<p>关于最优解的三层意思：最优解一定属于一个<strong>解集</strong>（碗状函数底部一段平坦时，$x^\star$ 从 1 到 2 的区间都是最优解，集合内 $f$ 全相等）；最优解可能<strong>不存在</strong>（两个圆约束隔得太远没有交集，可行域为空，自然无解）。</p>
+<h3>两大默认假设（贯穿全课）</h3>
+<p>这门课对目标函数有两个<strong>默认假设</strong>，不满足它们的函数算法无法处理：</p>
+<div class="pt-list">
+<li><span><strong>Lower bounded（下有界）</strong>：若 $f(x)$ 在某点附近趋于 $-\infty$（取极值点无法被浮点数表示），算法无能为力——所以要求存在 $\alpha$ 使 $f(x) \ge \alpha$ 对所有 $x$ 成立（$\alpha$ 可以是 $-10^{5}$、$-10^{6}$ 都行）</span></li>
+<li><span><strong>Bounded sub-level sets（水平集有界）</strong>：若 $f(x) \gt 0$ 处处成立但 $x \to \infty$ 时 $f \to 0$——最优值"在无穷远处"，同样无法处理。所以要求 $\{x : f(x) \le \beta\}$ 这个水平集（sub-level set）是有界的</span></li>
+</div>
+<p>第三个限定：<strong>连续优化</strong>。$f, g, h$ 都必须连续（可以非光滑，但不能间断）——很多优化问题可表为离散变量的决策问题，本课不处理离散情形。</p>
+<p>对<strong>有约束优化</strong>，统一技巧：定义 <strong>essential objective function</strong> $\tilde f$——满足约束时 $\tilde f(x) = f(x)$，不满足约束时 $\tilde f(x) = +\infty$。于是约束优化对 $\tilde f$ 同样只要求"下有界 + 水平集有界"两条，最最基本的假设被统一了。</p>
+</section>
+
+<section id="sec3">
+<div class="sec-head"><span class="sec-num">03</span><h2>机器人中的应用四连</h2></div>
+<figure class="p-img"><img src="assets/l1p6.png" alt="课件：机器人应用" loading="lazy"><figcaption>课件 p6：机器人学四大应用对应的四类优化问题——从最一般的 NLP 到结构最特殊的 SOCP。</figcaption></figure>
+<div class="table-wrap"><table>
+<tr><th>应用</th><th>优化类型</th><th>说明</th></tr>
+<tr><td>SLAM（平滑与建图）</td><td><strong>非线性最小二乘 NLS</strong></td><td>恢复整条未知轨迹 = 关于优化变量的<strong>非线性函数的平方和</strong>，加边界约束——第 7 页会回到这个形式</td></tr>
+<tr><td>轨迹规划 / 运动规划</td><td><strong>非线性规划 NLP</strong></td><td>$f, g, h$ 都非线性时最一般的问题：优化火箭/无人车的状态轨迹，让它尽量光滑、推力不超限、满足安全约束</td></tr>
+<tr><td>点云配准</td><td><strong>半定规划 SDP</strong></td><td>找最优旋转 $R$ + 平移 $t$（变量在 $SE(3)$ 群上）。利用 $R, t$ 的特殊性质，<strong>牺牲一点精度</strong>把问题弛豫成 SDP——凸问题求出的解与非凸原问题全局最优解之间的 gap 很小。很多非凸问题都能这样通过凸弛豫高效求解</td></tr>
+<tr><td>时间最优路径参数化 TOPP</td><td><strong>二阶锥规划 SOCP</strong></td><td>给定连续可导路径 $a \to b$（必须严格沿路径走），在满足电机/发动机力矩限制前提下最快走完——"有了路径（形状），怎么分配时间"。可变为 SOCP，约束结构特殊的一类凸问题</td></tr>
+</table></div>
+<p>这四个应用贯穿全课：L2 的应用是平滑路径生成（NLS 视角），L4 的应用覆盖控制分配 / 碰撞距离 / NMPC，TOPP 在 L4 末尾作为锥规划的压轴案例。</p>
+<p>另一个重要观点：研究<strong>非凸优化也必须研究凸性</strong>——非凸函数在局部最优解附近往往是局部凸的（两点连线在函数上方），可以用凸函数近似来让算法收敛得更快更稳。凸性是不可避免的基础。</p>
+<figure class="p-img"><img src="assets/l1p8.png" alt="课件：课程脉络" loading="lazy"><figcaption>课件 p8：L3/L4 约束优化的内容脉络——优化算法不是一把通用钥匙，要 case by case 挑选。</figcaption></figure>
+</section>
+
+<section id="sec4">
+<div class="sec-head"><span class="sec-num">04</span><h2>凸集：定义、凸组合与凸包</h2></div>
+<figure class="p-img"><img src="assets/l1p12.png" alt="课件：凸集定义" loading="lazy"><figcaption>课件 p12：凸集定义——任意两点连线上的每一点都属于集合。</figcaption></figure>
+<p><strong>凸集定义</strong>：集合 $C$ 是凸的，当且仅当对任意 $x_1, x_2 \in C$ 与任意 $\theta \in [0,1]$，都有 $\theta x_1 + (1-\theta) x_2 \in C$——两点连线<strong>线段上的每一点</strong>都属于集合。</p>
+<p><strong>凸组合（convex combination）</strong>：推广到多个点——取 $x_1, \dots, x_k$，权重 $\theta_i \ge 0$ 且 $\sum_i \theta_i = 1$，则 $y = \sum_i \theta_i x_i$ 是它们的凸组合。</p>
+<p><strong>凸包（convex hull）</strong>：集合内<strong>所有点的凸组合</strong>构成的集合——直观理解是"找最小的凸集把原集合包裹起来"。凸集的凸包就是它自身；非凸集的凸包与原集合有 gap（凸包一定包含集合本身、是凸的、且面积/体积最小）。这个概念在图优化、计算几何里都很重要。</p>
+<p><strong>重心坐标（barycentric coordinates）</strong>：若 $y$ 可写成凸集"顶点" $x_1, \dots, x_5$ 的凸组合，则 $\theta$ 称为 $y$ 关于这些顶点的重心坐标；若加入不在边界上的冗余点 $x_6$，对应权重称为<strong>广义重心坐标</strong>。</p>
+<figure class="p-img"><img src="assets/l1p13.png" alt="课件：是否凸判定" loading="lazy"><figcaption>课件 p13：一连串"是否凸？"判定练习——用定义（两点连线是否留在集合内）逐个检验。</figcaption></figure>
+<div class="demo-frame">
+<svg id="opt1" viewBox="0 0 720 240" role="img" aria-label="三个几何图形的弦检验">
+  <g transform="translate(20,20)">
+    <path id="o1-convex" d="M 100 100 m -70 0 a 70 70 0 1 0 140 0 a 70 70 0 1 0 -140 0 Z" fill="rgba(37,99,235,0.15)" stroke="#2563eb" stroke-width="2"/>
+    <line id="o1-c1" x1="45" y1="70" x2="155" y2="130" stroke="#16a34a" stroke-width="2.5" stroke-dasharray="none" opacity="0"/>
+    <text x="100" y="205" text-anchor="middle" class="svg-lab">圆盘 · 凸 ✓</text>
+  </g>
+  <g transform="translate(260,20)">
+    <path id="o1-crescent" d="M 100 30 A 72 72 0 1 0 100 170 A 92 92 0 1 1 100 30 Z" fill="rgba(37,99,235,0.15)" stroke="#2563eb" stroke-width="2"/>
+    <line id="o1-c2" x1="60" y1="60" x2="140" y2="150" stroke="#dc2626" stroke-width="2.5" opacity="0"/>
+    <text x="100" y="205" text-anchor="middle" class="svg-lab">月牙 · 非凸 ✗</text>
+  </g>
+  <g transform="translate(500,20)">
+    <path id="o1-bean" d="M 40 100 C 40 40, 160 40, 160 100 C 160 160, 100 150, 100 120 C 100 150, 40 160, 40 100 Z" fill="rgba(37,99,235,0.15)" stroke="#2563eb" stroke-width="2"/>
+    <line id="o1-c3" x1="70" y1="65" x2="130" y2="135" stroke="#dc2626" stroke-width="2.5" opacity="0"/>
+    <text x="100" y="205" text-anchor="middle" class="svg-lab">豆形 · 非凸 ✗</text>
+  </g>
+</svg>
+<div class="demo-bar">
+  <button class="btn" data-replay="opt1">↻ 重播</button>
+  <span id="opt1-status" class="demo-note">圆盘内任意弦都留在集合内（绿色）；月牙与豆形存在穿出集合的弦（红色）——这就是凸与非凸的全部区别。</span>
+</div>
+<div class="demo-note">弦检验动图：凸与非凸的本质</div>
+</div>
+</section>
+
+<section id="sec5">
+<div class="sec-head"><span class="sec-num">05</span><h2>常见凸几何速判</h2></div>
+<figure class="p-img"><img src="assets/l1p15.png" alt="课件：常见凸几何" loading="lazy"><figcaption>课件 p15：hyperplane / halfspace / sphere vs ball / polyhedron 等常见集合的凸性判定。</figcaption></figure>
+<div class="table-wrap"><table>
+<tr><th>集合</th><th>形式</th><th>凸？</th><th>要点</th></tr>
+<tr><td>超平面 hyperplane</td><td>$\{x : a^\mathsf{T}x = b\}$</td><td>✓</td><td>验证：$x, y$ 满足等式，则凸组合 $\theta x + (1-\theta)y$ 代入 $a^\mathsf{T}(\cdot)$ 仍等于 $b$（两项分别乘 $\theta$ 与 $1-\theta$ 相加）。二维里就是一条直线；两个等式的交是一条直线，一个等式就是一个超平面</td></tr>
+<tr><td>半空间 halfspace</td><td>$\{x : a^\mathsf{T}x \le b\}$</td><td>✓</td><td>把等号改成不等号，朝向 $a$、连同上方所有区域都是集合的一部分</td></tr>
+<tr><td>球面 sphere</td><td>$\{x : \|x - x_c\| = r\}$</td><td>✗</td><td>二维的 sphere 是一个<strong>环</strong>——环上两点的连线落在环内（球内），不在环上</td></tr>
+<tr><td>球 ball</td><td>$\{x : \|x - x_c\| \le r\}$</td><td>✓</td><td>把内部也算上（$=$ 改 $\le$），任意两点连线必在球内——同一个几何，等号与否决定了凸性</td></tr>
+<tr><td>多面体 polyhedron / polytope</td><td>多个 halfspace 的交集</td><td>✓</td><td>凸集的交集保凸（见第 7 节），所以 halfspace 的交集必凸；有界时称 polytope（多面体）</td></tr>
+</table></div>
+</section>
+
+<section id="sec6">
+<div class="sec-head"><span class="sec-num">06</span><h2>锥与半正定锥</h2></div>
+<figure class="p-img"><img src="assets/l1p16.png" alt="课件：锥" loading="lazy"><figcaption>课件 p16：锥的定义（对非负缩放封闭）与二阶锥（冰激凌锥）——注意锥不一定凸。</figcaption></figure>
+<p><strong>锥（cone）</strong>：集合 $C$ 对任意 $x \in C$ 与非负系数 $\lambda \ge 0$，都有 $\lambda x \in C$——对<strong>非负缩放封闭</strong>。注意：锥一般<strong>不一定凸</strong>。</p>
+<p><strong>二阶锥（second-order cone）</strong>：$\{(x, t) : \|x\| \le t\}$。用 $t$ 处的切片看：$t=0$ 时切片是一个点，随 $t$ 增大切片的圆越来越大——从上往下看就是一个<strong>冰激凌桶底部</strong>的形状，因此也叫 ice-cream cone 或 <strong>Lorentz cone</strong>。二阶锥是凸的（两点连线可自行按定义验证）。</p>
+<p><strong>反例：非凸的锥</strong>——如果每个切片都是"豆粒形状"且随 $t$ 等比例放大，它仍然满足"非负缩放封闭"（是锥），但两点连线会穿出集合——<strong>是锥但不是凸集</strong>。</p>
+<h3>半正定锥（PSD cone）</h3>
+<figure class="p-img"><img src="assets/l1p17.png" alt="课件：半正定锥" loading="lazy"><figcaption>课件 p17：半正定锥的定义、凸性推导与二阶矩阵情形的可视化。</figcaption></figure>
+<p><strong>半正定锥</strong>：所有对称半正定矩阵构成的集合——$A$ 对称，且对所有向量 $x$ 都有 $x^\mathsf{T} A x \ge 0$；若等号只在 $x = 0$ 成立则 $A$ 正定（positive definite），若存在 $x \ne 0$ 使等号成立则 $A$ 半正定（semi-definite）。</p>
+<p>凸性验证（两条）：① 封闭性——$x^\mathsf{T}(\lambda A)x = \lambda \, x^\mathsf{T} A x \ge 0$，线性所以正系数不改变符号，$\lambda A$ 仍在锥内（是锥）；② 凸性——若 $A, B$ 都半正定，则 $x^\mathsf{T}(\theta A + (1-\theta) B)x = \theta \, x^\mathsf{T} A x + (1-\theta)\, x^\mathsf{T} B x \ge 0$，且对称性显然保持——所以半正定锥是凸集。</p>
+<p>可视化：二阶对称矩阵 $\begin{pmatrix} a & b \\ b & c\end{pmatrix}$ 只有三个自由元素，可画在三维空间里；更高维的半正定锥没有一般性的形象展示，都以后者示意。</p>
+<p>另一个理解角度（第 7 节的伏笔）：固定 $x$，$a^\mathsf{T} x x^\mathsf{T} a \le b$ 关于对称矩阵的自由元素是<strong>线性不等式</strong>——即一个 halfspace。半正定锥相当于对<strong>所有</strong> $x \in \mathbb{R}^n$ 做 halfspace 的交集——因此凸（无限交集保凸需谨慎讨论，但可从这个观点理解 PSD 锥的凸性来源）。</p>
+</section>
+
+<section id="sec7">
+<div class="sec-head"><span class="sec-num">07</span><h2>保凸操作与不保凸操作</h2></div>
+<figure class="p-img"><img src="assets/l1p18.png" alt="课件：保凸操作" loading="lazy"><figcaption>课件 p18：交集保凸——很多已有几何的凸性都可以从这里推出。</figcaption></figure>
+<div class="table-wrap"><table>
+<tr><th>操作</th><th>保凸？</th><th>要点</th></tr>
+<tr><td>交集 $A \cap B$</td><td>✓</td><td>两个凸集的交集必凸。<strong>推论机器</strong>：多面体 = 多个 halfspace 的交集 → 凸；PSD 锥 = 无数个 halfspace 的交集 → 凸</td></tr>
+<tr><td>集合和（Minkowski 和）$A + B$</td><td>✓</td><td>$A$ 中元素与 $B$ 中元素两两相加构成的新集合；凸 + 凸 = 凸（用定义验证连线即可）</td></tr>
+<tr><td>笛卡尔积 $A \times B$</td><td>✓</td><td>把两个集合并成更高维的几何——如圆盘 × 线段 = 圆柱，凸 × 凸 = 凸</td></tr>
+<tr><td>并集 $A \cup B$</td><td>✗</td><td>两个球的并集里，分别取 $A$ 与 $B$ 中的点，连线明显穿出集合——<strong>并集不保凸</strong></td></tr>
+</table></div>
+<p>这些保凸操作是后面识别"问题能不能变凸"的基本工具：把目标问题的可行域拆解成已知凸几何（halfspace、ball、锥、PSD）的交、和、积，凸性便一路传递下来。</p>
+</section>
+
+<div class="summary-grid">
+<div class="sum-card"><h3>本页要点</h3><p>数学优化五要素；两大默认假设（下有界 + 水平集有界）与 essential objective 的统一技巧；机器人应用四连（NLS / NLP / SDP / SOCP）；凸集 = 线段留在集合内；凸包是最小包裹凸集；锥对非负缩放封闭但不必凸；PSD 锥凸性两条验证；交集 / Minkowski 和 / 笛卡尔积保凸，并集不保凸。</p></div>
+<div class="sum-card"><h3>下一页</h3><p>第 2 页 · 函数高阶信息与凸性判定——从凸集走进凸函数：梯度 / Hessian / 一致凸性，非凸函数的局部凸性。</p></div>
+<div class="sum-card"><h3>贯穿线索</h3><p>本页的 SOCP / PSD 锥将在第 7 页（锥扩展与时间最优路径参数化）正式出场——凸集的语言是这门课一切后续内容的地基。</p></div>
+</div>
+
+<div class="chapter-nav">
+<a href="../02-convexity/index.html"><div class="cn-label">下一页 →</div><div class="cn-title">第 2 页 · 函数高阶信息与凸性判定</div></a>
+</div>
+
+</main>
+
+<footer>
+  <div class="container sources">
+    <h2>资料来源</h2>
+    <ol>
+      <li>
+        <span class="src-title">第一章/字幕/6.Introduction、7.ConvexSets（转写整理）；课件《L1-Numerical Optimization in Robotics》p3-21（深蓝学院 · 汪哲培）。</span>
+        <span class="src-url">本地课件资料（路径不公开）</span>
+      </li>
+    </ol>
+  </div>
+</footer>
+
+<script src="../../../_shared/site.js"></script>
+<script src="assets/opt1-convex.js?v=1"></script>
+</body>
+</html>

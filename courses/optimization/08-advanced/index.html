@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="initial-scale=1.0">
+<title>第 8 页 · 工程实践与大作业：平滑、伴随、线性求解器 | 机器人中的数值优化</title>
+<link rel="stylesheet" href="../../../_shared/style.css">
+<style>
+  figure.p-img { margin:16px 0; max-width:820px; }
+  figure.p-img img { width:100%; height:auto; border:1px solid var(--rule); border-radius:8px; background:var(--bg2); }
+  figure.p-img figcaption { font-size:0.85rem; color:var(--muted); margin-top:8px; line-height:1.6; }
+</style>
+</head>
+<body>
+<div class="crumb">
+  <div class="container">
+    <a id="nav-home-link" href="../../../index.html">← 返回总目录</a>
+    <span class="crumb-path"><a href="../">机器人中的数值优化</a> / 第 8 页</span>
+  </div>
+</div>
+
+<header class="hero">
+  <div class="container">
+    <div class="kicker">Course 09 · EI75《机器人中的数值优化》</div>
+    <h1>工程实践与大作业：平滑技巧、伴随敏感性与线性求解器</h1>
+    <p class="sub">inf-convolution 与 Moreau envelope · mollifier 软化子与 LSE / CHKS · 样条拼接 · 伴随敏感性分析解耦自由度 · 线性求解器选型地图 · 软件资源索引 · Final Project —— EI75 第 5 讲（结课）</p>
+    <div class="badges">
+      <span class="badge">汪哲培 主讲</span><span class="badge">5 视频 · 课件 p3-65</span><span class="badge">含动图验证</span>
+    </div>
+  </div>
+</header>
+
+<main class="container has-math">
+<nav class="toc container">
+  <a href="#sec1">最后一讲：填平"问题"与"求解器"之间的 gap</a>
+  <a href="#sec2">平滑技巧一：inf-convolution 与 Moreau envelope</a>
+  <a href="#sec3">平滑技巧二：软化子卷积、LSE / CHKS 与样条拼接</a>
+  <a href="#sec4">伴随敏感性分析：把真正的自由度拎出来</a>
+  <a href="#sec5">线性求解器：Ax = b 的选型地图</a>
+  <a href="#sec6">优化软件资源索引</a>
+  <a href="#sec7">Final Project：从 smooth path 到 trajectory</a>
+  <a href="#sec8">课程收官：一条主线串起八页</a>
+</nav>
+
+<section id="sec1">
+<div class="sec-head"><span class="sec-num">01</span><h2>最后一讲：填平"问题"与"求解器"之间的 gap</h2></div>
+<p>前七页的算法已经覆盖了无约束、约束、锥三大世界。但实际工程问题和教科书问题之间有 <strong>gap</strong>：问题的精细程度未必与求解器要求的可导性、光滑性、规模一致——有很多可以自由发挥、也必须小心处理的地方。这一讲补上三类"未分类但极有用"的技巧（对应 reading list）：</p>
+<div class="pt-list">
+<li><span><strong>Smoothing（平滑化）</strong>：非光滑的尖点会拖慢迭代、甚至让求解器失效——找足够逼近的光滑替代函数（Chen-Mangasarian、Beck-Teboulle）</span></li>
+<li><span><strong>Adjoint sensitivity analysis（伴随敏感性分析）</strong>：把问题<strong>真正的优化自由度</strong>从冗余变量里拎出来（教材 chapter 8.7）</span></li>
+<li><span><strong>Linear solvers（线性求解器）</strong>：$Ax = b$ 是优化计算的资源大头——了解分类与选型，但<strong>不要自己造轮子</strong></span></li>
+</div>
+<p>最后以 Final Project 收官：把全场技术串成一条"多面体障碍中的时间最优轨迹生成"流水线。</p>
+</section>
+
+<section id="sec2">
+<div class="sec-head"><span class="sec-num">02</span><h2>平滑技巧一：inf-convolution 与 Moreau envelope</h2></div>
+<h3>动机：尖点是与不是的两难</h3>
+<p>优化目标里的非光滑点（$|x|$、$\max(x,0)$、距离函数的拐角）很常见：一阶方法在尖点附近震荡难收敛，二阶方法在尖点处没有 Hessian。而<strong>我们往往并不需要绝对精确</strong>——工程上可接受 $\pm\epsilon$ 误差时，把尖角磨圆、让求解器快速收敛到"光滑世界里的解"就是最划算的选择。问题是怎么磨得<strong>有理有据</strong>。</p>
+<h3>infimal convolution（下确界卷积）</h3>
+<p>对两个凸函数 $f$（可以非光滑）与 $g$（光滑凸函数），定义：</p>
+$$\big(f \mathbin{\Box} g\big)(x) := \inf_{u}\ \big\{ f(u) + g(x - u) \big\}$$
+<p>它与信号卷积 $(f_1 * f_2)(x) = \int f_1(u) f_2(x-u)\,\mathrm{d}u$ 形式平行：<strong>乘法换成加法、积分换成 inf</strong>，所以叫"卷积"；且运算对称（$f \mathbin{\Box} g = g \mathbin{\Box} f$）。</p>
+<h3>几何含义：抛物线扫出来的包络</h3>
+<figure class="p-img"><img src="assets/l5p05.png" alt="课件：inf-conv 几何含义" loading="lazy"><figcaption>课件 p5：$f(x) = |x|$ 与 $g(x) = \tfrac{1}{2}x^2$——把抛物线的原点（顶点）沿 $|x|$ 挪动，扫出一片包络；$f \mathbin{\Box} g$ 就是包络的<strong>下边缘</strong>。右图：$\mathrm{epi}(f \mathbin{\Box} g)$ 是一整块集合。</figcaption></figure>
+<p>这个"挪动光滑函数、取下包络"的图景文档里通常不画，但它就是全部直觉。理论上有一句漂亮的等式（inf 可取到时）：</p>
+$$\mathrm{epi}(f \mathbin{\Box} g) = \mathrm{epi}(f) + \mathrm{epi}(g)$$
+<p>——两个上图（epigraph）集合的<strong>闵可夫斯基和</strong>（第 1 页讲过集合加法）。证明是标准双包含论证，课件给了完整推导。</p>
+<h3>Moreau envelope：取 $g = \frac{1}{2\gamma}\|\cdot\|^2$</h3>
+<p><strong>Moreau envelope</strong>（莫罗包络）就是 inf-conv 的特例——被卷积函数取缩放的二次函数：</p>
+$$\big(f \mathbin{\Box} \tfrac{1}{2\gamma}\|\cdot\|^2\big)(x)$$
+<div class="editor-note"><span class="en-tag">整理者注</span><p>字幕把 Moreau 误听成"morreal / moral envelope"。第 7 页 PHR 增广拉格朗日里对对偶变量加的 proximal 项，正是 Moreau envelope 思想的应用——现在你知道它的几何出处了。</p></div>
+<p>两个关键性质：</p>
+<div class="pt-list">
+<li><span><strong>$\gamma$ 是 smoothing parameter</strong>：$\gamma$ 越小二次函数越尖，包络的圆角越小、越贴近原函数；$\gamma \to 0$ 时磨光趋于零</span></li>
+<li><span><strong>保最小值</strong>：Moreau envelope 与原函数的最小值<strong>完全相同</strong>（交换两次 inf 的顺序即可证明）——磨光不会"磨丢"你要的解。这一性质对 $g = \tfrac{1}{2\gamma}\|\cdot\|^2$ 成立；换了别的 $\omega$（比如加个偏置 $\tfrac{1}{2}x^2 + \tfrac{1}{2}$）就不再成立</span></li>
+</div>
+<div class="demo-frame">
+<svg id="opt8" viewBox="0 0 640 320" role="img" aria-label="Moreau envelope 扫包络动画">
+  <g stroke="#c8d0dc" stroke-width="1">
+    <line x1="60" y1="30" x2="60" y2="280"/><line x1="60" y1="280" x2="600" y2="280"/>
+  </g>
+  <path id="o8-abs" d="M 87 55 L 330 280 L 573 55" fill="none" stroke="#d99a3c" stroke-width="2.4"/>
+  <path id="o8-parab" d="" fill="none" stroke="#4a7ec7" stroke-width="1.4" opacity="0.45"/>
+  <circle id="o8-tip" r="4" fill="#4a7ec7"/>
+  <path id="o8-env" d="" fill="none" stroke="#e05656" stroke-width="2.6"/>
+  <g font-size="12" fill="#667">
+    <text x="106" y="298">-4</text><text x="214" y="298">-2</text><text x="326" y="298">0</text><text x="430" y="298">2</text><text x="538" y="298">4</text>
+    <text x="494" y="70" fill="#d99a3c">f(x)=|x|</text>
+    <text x="64" y="52" fill="#e05656">Moreau envelope</text>
+  </g>
+</svg>
+<div class="demo-bar">
+  <button class="btn" data-replay="opt8">↻ 重播</button>
+  <span id="opt8-status" class="demo-note">把光滑抛物线的顶点沿 |x| 挪动——扫描包络。</span>
+</div>
+<div class="demo-note">动图 · 扫包络：inf-convolution 的几何直觉——$f(x) = |x|$（橙线）与光滑核 $g_\gamma(x) = \frac{1}{2\gamma}x^2$（蓝线）做 inf-conv：把抛物线顶点沿 $f$ 挪动，扫出的包络下边缘就是 Moreau envelope（红线）。 数值验证：$\gamma = 1$ 时包络为 $|x| \le 1$ 段取 $\tfrac{x^2}{2}$、其余取 $|x| - \tfrac{1}{2}$（Huber 形）；$\gamma \to 0.22$ 时圆角收紧贴向 $|x|$，且两者的最小值都精确为 0——保最小值性质。</div>
+</div>
+
+<h3>解析例子：pinball loss 与 Huber 函数</h3>
+<figure class="p-img"><img src="assets/l5p07.png" alt="课件：pinball" loading="lazy"><figcaption>课件 p7：一般 pinball loss $\ell_{s_1,s_2}(x)$（左右斜率不同的 V 形）与 $\frac{|x|^2}{2\gamma}$ 的 inf-conv 有三段解析解——左右两段保持线性、中间 $[\gamma s_1, \gamma s_2]$ 变成二次的"圆角"。取 $s_1 = -1, s_2 = 1$ 即绝对值，结果就是经典的 <strong>Huber 函数</strong>。</figcaption></figure>
+<figure class="p-img"><img src="assets/l5p09.png" alt="课件：γ 的影响" loading="lazy"><figcaption>课件 p9：$f = |\cdot|$ 与不同 $\gamma$ 的 Moreau envelope——$\gamma$ 越小（0.2 → 2.5 方向）圆角越小、越贴近原函数。计算只需对 $u$ 分类讨论 + 一阶条件，全程解析。</figcaption></figure>
+<figure class="p-img"><img src="assets/l5p12.png" alt="课件：换 g 的效果" loading="lazy"><figcaption>课件 p12：把被卷积的 $g(x)$ 换成 $\tfrac{1}{2}x^2 + \tfrac{1}{2}$（加偏置），包络整体抬高——磨光函数的形状可以任意定制，但<strong>保最小值性质随之失效</strong>。inf-conv 是处理凸函数的<strong>一般方法</strong>，能覆盖 Moreau envelope 与 Nesterov smoothing 处理不了的场合（Beck-Teboulle 2012）。</figcaption></figure>
+</section>
+
+<section id="sec3">
+<div class="sec-head"><span class="sec-num">03</span><h2>平滑技巧二：软化子卷积、LSE / CHKS 与样条拼接</h2></div>
+<h3>mollifier（软化子）：对一般函数磨光</h3>
+<p>inf-conv 只适用于凸函数。对<strong>任意</strong>（可非凸、可有跳变）的函数，用真正的卷积——取一个"软化子"分布函数 $\varphi$：</p>
+<figure class="p-img"><img src="assets/l5p15.png" alt="课件：mollifier" loading="lazy"><figcaption>课件 p15：一维 bump function $\varphi(x) = e^{-1/(1-x^2)}$ 的推广——$C^\infty$ 光滑、紧支撑（$\|x\| \lt 1$ 之外恒为零）、积分归一化。缩放 $\varphi_\epsilon(x) = \frac{1}{\epsilon^n}\varphi(x/\epsilon)$ 保持积分为 1；磨光 $f_\epsilon(x) = \int f(x+z)\varphi_\epsilon(z)\,\mathrm{d}z$。</figcaption></figure>
+<p>直观图像就是<strong>图像处理里的模糊滤波</strong>：每个点的函数值换成邻域内的加权平均，权重由 $\varphi_\epsilon$（像高斯核但紧支撑）给出——高频分量被滤掉，尖点被抹圆。$\epsilon \to 0$ 时 $\varphi_\epsilon \to$ 冲击函数 $\delta$，磨光退化为原函数。光滑度有保证：<strong>$\varphi$ 是 $C^1$ 的，$f_\epsilon$ 就是 $C^1$ 的；$\varphi$ 是 $C^\infty$ 的，$f_\epsilon$ 就是 $C^\infty$ 的</strong>——不管原来的 $f$ 多么糟糕。这一般性方法可追溯到 Chen &amp; Mangasarian（1994）。</p>
+<h3>两个明星例子：softmax 与 CHKS</h3>
+<figure class="p-img"><img src="assets/l5p17.png" alt="课件：ReLU 磨光" loading="lazy"><figcaption>课件 p17：取软化子 $\varphi(x) = \frac{1}{e^x + e^{-x} + 2}$ 对 $\max(x, 0)$（ReLU）做卷积，得到<strong>解析解 $f_\epsilon(x) = \epsilon\ln(1 + e^{x/\epsilon})$</strong>——softmax 函数。$\epsilon \to 0$ 时逼近 ReLU。</figcaption></figure>
+<p>二元 max 可拆成 $x_1 + \max(x_2 - x_1, 0)$，逐级嵌套 $n$ 元 max、$\ln$ 与 $e$ 相互抵消，最终得到与元素加入顺序无关（得益于对称软化子）的 <strong>log-sum-exp（LSE）</strong>：</p>
+$$\max(x_1, \dots, x_n) \approx \epsilon \ln\sum_{i=1}^{n} e^{x_i/\epsilon}$$
+<p>LSE 是光滑的 max 替代品，工程里常用来近似 signed distance 的 max 组合（见第 7 节大作业 2b）。</p>
+<figure class="p-img"><img src="assets/l5p20.png" alt="课件：CHKS" loading="lazy"><figcaption>课件 p20：换一个软化子 $\varphi(x) = \frac{2}{(x^2+4)^{3/2}}$，得到 <strong>CHKS（Chen-Harker-Kanzow-Smale）函数</strong> $f_\epsilon(x) = \frac{x + \sqrt{x^2 + 4\epsilon^2}}{2}$——只需一次平方、一次开方，在 $e$ / $\ln$ 昂贵的嵌入式平台上是更便宜的 ReLU 磨光。</figcaption></figure>
+<div class="editor-note"><span class="en-tag">整理者注</span><p>字幕"乘豪和 candle smell"为 Chen-Harker-Kanzow-Smale 的误听；深度学习社区里后来冒出来的各种"平滑激活函数"，大多是这套 1994 年框架的重新发明。</p></div>
+<h3>Weierstrass 变换与样条拼接</h3>
+<p>软化子取高斯核就是 <strong>Weierstrass 变换</strong>——"连续版的高斯模糊"，$\epsilon^2$ 正是高斯的方差；$\epsilon$ 调低即可逼近甚至<strong>不连续</strong>的函数。工程上还有一条更手动的路：<strong>样条拼接</strong>——在尖点附近取 $\pm\epsilon$ 区间，用一段三次多项式把左右两端的函数值与导数（四条件）都接上，相当于给尖角"打倒角"；或者反过来<strong>先设计光滑的二阶导</strong>（三段式、积分恒一），再积两次得到一阶导与函数本身——课件里的 $F_\mu(x)$ 三段式 smooth max 就这么构造：</p>
+<figure class="p-img"><img src="assets/l5p22.png" alt="课件：spline smoothing" loading="lazy"><figcaption>课件 p22：$F_\mu(x)$ 的原函数、一阶导 $\dot\psi_\mu$、二阶导 $\ddot\psi_\mu$ 三层图——二阶导是支撑在 $(0, \mu)$ 上的光滑凸包，积两次得到处处 $C^2$ 的 $\max(x,0)$ 替代品。</figcaption></figure>
+<h3>为什么值得磨光——三笔账</h3>
+<div class="pt-list">
+<li><span><strong>收敛账</strong>：非光滑点上一阶法震荡、不知何时停机；磨光后目标光滑，迭代器能快速收敛到梯度为零的稳定点——"给它一个能完成的任务"</span></li>
+<li><span><strong>精度账</strong>：可接受误差 $\pm\epsilon$ 时，直接按 $\epsilon$ 磨光，精度换速度</span></li>
+<li><span><strong>罚函数账</strong>：第 7 页的两难——<strong>exact penalty 非光滑、smooth penalty 不 exact</strong>——用磨光可以在斜率 $m$ 足够大时把解"卡"在离真解 $\epsilon$ 之内，光滑且几乎精确</span></li>
+</div>
+</section>
+
+<section id="sec4">
+<div class="sec-head"><span class="sec-num">04</span><h2>伴随敏感性分析：把真正的自由度拎出来</h2></div>
+<h3>开场漫画：多右端项的 Ax = b</h3>
+<figure class="p-img"><img src="assets/l5p28.png" alt="课件：adjoint algorithm 1" loading="lazy"><figcaption>课件 p28：Algorithm 1——解 $M$ 个右端项的 $A(x_1,\dots,x_M) = (b_1,\dots,b_M)$：先 LU 分解（$n^3$），再回代 $M$ 次（$M n^2$）。但右边的人提醒：<strong>"你拿这些解来干嘛？"</strong>——如果只要每个解的平均值 $a_i = c^\mathsf{T}x_i$（$c = \frac{1}{N}(1,\dots,1)$），信息从 $n \times M$ 个数坍缩成 $M$ 个标量，中间绝大部分计算是浪费的。</figcaption></figure>
+<p>改进思路：$a_i = c^\mathsf{T}x_i = c^\mathsf{T}A^{-1}b_i = (A^{-\mathsf{T}}c)^\mathsf{T}b_i$——<strong>先解一次伴随方程 $A^\mathsf{T}\lambda = c$</strong>，得到 $\lambda$，再对每个 $b_i$ 做一次点积即得全部 $a_i$。<strong>解 $M$ 次变成解 1 次</strong>。</p>
+<h3>Shape optimization：机翼的启示</h3>
+<figure class="p-img"><img src="assets/l5p34.png" alt="课件：机翼优化" loading="lazy"><figcaption>课件 p34：机翼气动优化——全部网格节点是 mesh parameters $\mathbf{x}$（维度 $10^4$ 量级）；稀疏红点是 <strong>design parameters</strong> $\mathbf{q}$（迎角、展弦比、弯度等十来个有物理意义的量）；所有 mesh 参数由 design 参数经线性方程组 $\mathbf{A}(\mathbf{q})\mathbf{x} = \mathbf{b}(\mathbf{q})$ 唯一确定。伴随敏感性分析让你只优化这一小组 design parameters。</figcaption></figure>
+<p>目标（升阻比）$K(\mathbf{x}, \mathbf{q})$ 对 $\mathbf{q}$ 的梯度，链式法则展开：</p>
+$$\frac{\mathrm{d}K}{\mathrm{d}q} = \frac{\partial K}{\partial q} + \frac{\partial K}{\partial x}\cdot\frac{\partial x}{\partial q}, \qquad A\frac{\partial x}{\partial q} = \frac{\partial b}{\partial q} - \frac{\partial A}{\partial q}x$$
+<p>直接算 $\partial x / \partial q$ 要解一个 $n \times m$ 的方程组群（$m$ 个 design 参数各解一次 $n$ 维系统）——太贵。<strong>伴随技巧</strong>：把 $\frac{\partial K}{\partial x}$ 转置后左乘过来，先解<strong>一次</strong>伴随方程 $A^\mathsf{T}\lambda = (\partial K/\partial x)^\mathsf{T}$，则</p>
+$$\frac{\mathrm{d}K}{\mathrm{d}q} = \frac{\partial K}{\partial q} + \lambda^\mathsf{T}\Big(\frac{\partial b}{\partial q} - \frac{\partial A}{\partial q}x\Big)$$
+<p>一次 $n \times n$ 求解给出<strong>全部 $m$ 个方向导数</strong>。$m = 20$、$n = 10^4$ 时省掉 $19/20$ 的求解量。对非线性关系 $f(x, p) = 0$ 同样成立：隐函数定理求出 $\partial x/\partial p$ 后，先解 $(\partial f/\partial x)^\mathsf{T}\lambda = \nabla_x g$，一次搞定。</p>
+<h3>导航落地：样条轨迹的自由度解耦</h3>
+<figure class="p-img"><img src="assets/l5p36.png" alt="课件：样条解耦" loading="lazy"><figcaption>课件 p36：对任意阶样条，可以把"段数/节点数"与"约束的精细程度"解耦——红色 waypoints 是 design parameters（决定样条系数 $\mathbf{A}(\mathbf{T})\mathbf{c}(\mathbf{p}, \mathbf{T}) = \mathbf{b}(\mathbf{p})$），蓝色 check points 可以任意密、只用来 evaluate 目标与约束，梯度经伴随法回传到 waypoints。</figcaption></figure>
+<p>作业二的平滑路径生成把 waypoint 加密来提高约束分辨率——代价是优化自由度暴涨。<strong>正确姿势</strong>：稀疏 waypoints $\mathbf{p}$ 与<strong>每段时长 $\mathbf{T}$</strong> 才是真正的优化自由度（design parameters）；样条系数 $\mathbf{c}$ 由线性方程组从 $(\mathbf{p}, \mathbf{T})$ 唯一恢复；把时长也放开后，path 升级为以时间为参量的 <strong>trajectory</strong>。约束检查点（蓝点）想多密就多密——安全评估的时间分辨率与优化自由度<strong>是两码事，应该解耦</strong>。同一思想贯穿 SLAM 的连续时间估计（B 样条 + 少量 control point）。</p>
+<div class="editor-note"><span class="en-tag">整理者注</span><p>字幕 "jones djoint / a john sensitive" 均为 adjoint sensitivity（伴随敏感性）的误听；古老但巧妙的 GRG（generalized reduced gradient，广义简约梯度法）正是伴随思想与单纯形法的结合，2017 年仍有 TRO 论文用它解 motion planning 并跑赢通用求解器。</p></div>
+<p>这一节的方法论结论：求解效率的最大影响因素，是<strong>你对问题本身的理解</strong>——哪些自由度是真正的自由度、哪些精度可以牺牲、哪些必须抓住。</p>
+</section>
+
+<section id="sec5">
+<div class="sec-head"><span class="sec-num">05</span><h2>线性求解器：Ax = b 的选型地图</h2></div>
+<p>优化里 $Ax = b$ 无处不在：牛顿方程 $(H + \epsilon I)d = -g$（第 3、9 页）、KKT 系统与三残差（第 7 页）、伴随方程（上一节）、Hessian-vector product（第 5 页）。<strong>线性代数占优化计算资源的大头</strong>——把它选对，同样的迭代次数能省一个数量级的时间。</p>
+<div class="editor-note"><span class="en-tag">整理者注</span><p>本节最重要的一句话是"不要自己写"——写出鲁棒高效无 bug 的线性求解器是数值分析专家的活。要做的只是<strong>了解分类与特点</strong>，按图索骥找库。</p></div>
+<h3>分类：direct vs iterative，dense vs sparse</h3>
+<div class="pt-list">
+<li><span><strong>direct（直接法）</strong>：有限步得到实数精度的精确解；代价是分解（dense 约 $n^3$ 的某种常数倍）</span></li>
+<li><span><strong>iterative（迭代法）</strong>：从初值逐步逼近 $x^\star$，本质上是"另一种优化算法"；只能给近似解，但<strong>只需 $Ax$（和 $A^\mathsf{T}x$）的黑箱接口</strong>——matrix-free / Hessian-free（正是第 5 页 Newton-CG 的底层），能处理装不进内存的超大规模问题</span></li>
+<li><span><strong>dense vs sparse</strong>：非零元素远少于 $n^2$ 时只存非零（值 + 位置）；带状（bandwidth 常数）则分解也是 $O(n)$</span></li>
+</div>
+<p>问题的<strong>空间维度</strong>决定结构：一维（一条轨迹）问题稀疏性好，二维（网格/图像）尚可，三维（体素/流场）随分辨率立方增长——<strong>稀疏直接法适合一维/二维，大规模二维/三维要靠迭代法</strong>。</p>
+<h3>直接法的分解家族</h3>
+<figure class="p-img"><img src="assets/l5p47.png" alt="课件：Cholesky" loading="lazy"><figcaption>课件 p47：对称正定的 $A = LL^\mathsf{T}$（Cholesky）——$\tfrac{1}{3}n^3$ flops，比 LU 的 $\tfrac{2}{3}n^3$ 快一倍；分解后两次三角回代各 $n^2$，大规模 $n$ 下可忽略。</figcaption></figure>
+<div class="table-wrap"><table>
+<tr><th>分解</th><th>适用</th><th>代价 / 备注</th></tr>
+<tr><td>$LL^\mathsf{T}$ Cholesky</td><td>对称正定</td><td>$\tfrac{1}{3}n^3$——<strong>最快</strong>，优先把问题化成这种</td></tr>
+<tr><td>$LDL^\mathsf{T}$</td><td>对称不定</td><td>略慢于 Cholesky</td></tr>
+<tr><td>$PA P^\mathsf{T}P' = LU$</td><td>一般方阵</td><td>$\tfrac{2}{3}n^3$，$P$ 是行交换（主元非零）——LU 就是高斯消元</td></tr>
+<tr><td>Bunch-Kaufman</td><td>对称不定</td><td>$D$ 对角块取 $1\times1$ / $2\times2$——第 3 页阻尼牛顿用过</td></tr>
+<tr><td>特征分解 / SVD</td><td>最一般</td><td>明显更慢、对条件数敏感——能用前面的就不用这个</td></tr>
+</table></div>
+<h3>稀疏分解：ordering 与 symbolic factorization</h3>
+<figure class="p-img"><img src="assets/l5p52.png" alt="课件：sparse factorization" loading="lazy"><figcaption>课件 p52：稀疏分解库——最全的是 <strong>SuiteSparse</strong>（Tim Davis），另有 SuperLU、TAUCS、SPOOLES；典型接口 $A = PLL^\mathsf{T}P^\mathsf{T}$、$A = PLDL^\mathsf{T}P^\mathsf{T}$、$A = P_1 L U P_2^\mathsf{T}$，$P$ 是 ordering（行列交换）。</figcaption></figure>
+<p>稀疏矩阵直接分解会让 $L$ 的非零元素（fill-in）爆炸——例如星形结构的对称矩阵，不分交换地 Cholesky 会从 $O(n)$ 个非零涨到 $\tfrac{1}{2}n^2$；先做行列交换（ordering）就能保持稀疏。<strong>最优 ordering 是 NP-hard 的</strong>，但工程启发式（如最小度）通常非常有效。更妙的一招是 <strong>symbolic factorization</strong>：优化里 KKT / Hessian 的<strong>非零排布每次迭代都相同</strong>（变的只是数值）——排布可以离线预分解一次，在线每轮只做数值分解，成本骤降。SOCP 求解器 ECOS（作者在 Boyd 组访问期间所写）正是靠这一招，在中小规模问题上比 MOSEK 还快 3-6 倍。（注：并非所有分解都支持 symbolic 预计算。）</p>
+<h3>迭代法与 preconditioning</h3>
+<figure class="p-img"><img src="assets/l5p56.png" alt="课件：iterative flowchart" loading="lazy"><figcaption>课件 p56：迭代法选型决策树（Templates for the Solution of Linear Systems, SIAM 1994）——对称正定 → CG；对称不定 → MinRES / CG 变体；转置可得 → QMR；省内存 → CGS / BiCGSTAB；兜底 → GMRES（长 restart）。</figcaption></figure>
+<p>迭代法收敛速度由矩阵的条件数决定（第 2 页的 $\kappa$ 又出现了）——条件数大就慢，所以要配 <strong>preconditioning</strong>：用近似逆 / 平方根矩阵把系统"掰"回良性。预条件方法本身就是一门玄学（case by case 调参），常见的取巧是<strong>拿近似 Hessian 的分解做 preconditioner</strong>（第 5 页 Newton-CG 的常规配置）。因子图优化（SLAM 后端）本质上也是利用问题的稀疏结构加速分解与梯度计算的例子。</p>
+</section>
+
+<section id="sec6">
+<div class="sec-head"><span class="sec-num">06</span><h2>优化软件资源索引</h2></div>
+<p>最后是一份"去哪找轮子"的地图——遇到新问题先翻这些索引，不要闭门造车：</p>
+<div class="table-wrap"><table>
+<tr><th>资源</th><th>用途</th></tr>
+<tr><td>GAMS World（gamsworld.org）</td><td>优化软件总索引 + 性能基准测试；可用统一接口换不同求解器跑分</td></tr>
+<tr><td>Plato / Arizona 决策树（plato.asu.edu/guide.html）</td><td><strong>Decision tree for optimization software</strong>——按问题结构逐节点回答，直接告诉你现有方案</td></tr>
+<tr><td>NEOS Server（neos-server.org）</td><td>在线求解器托管：提交问题、选求解器、返回结果</td></tr>
+<tr><td>GAMS NIST（gams.nist.gov）与 netlib.org</td><td>数值软件老牌仓库：线性代数、特殊函数、非线性求解器、迭代法、预条件子应有尽有</td></tr>
+<tr><td>HSL（hsl.rl.ac.uk/catalogue）</td><td>Harwell 系列线性代数库（如 MA57）——质量极高，不少 QP / 内点法求解器的底层</td></tr>
+<tr><td>swMath.org 与 Arnold Neumaier 软件页</td><td>数学软件文献索引与分类目录</td></tr>
+<tr><td>autodiff.org</td><td>自动微分与 Hessian-vector product 工具总索引——大型问题手推导数易错，交给工具</td></tr>
+</table></div>
+<p>使用姿势：先用决策树定位问题类型与候选求解器 → 跑 benchmark 对比自家问题 → 有余力时读库的源码，学习它们的实现思路与优劣——这份索引是做优化路上必须建立的"导航收藏夹"。</p>
+</section>
+
+<section id="sec7">
+<div class="sec-head"><span class="sec-num">07</span><h2>Final Project：从 smooth path 到 trajectory</h2></div>
+<p>结课大作业没有单独的第五次作业——直接做一个 final project，难度与平时作业相当，但要求把全课程的方法<strong>融会贯通</strong>。任务分两部分。</p>
+<h3>Part 1：多面体障碍中的平滑路径（合格线）</h3>
+<figure class="p-img"><img src="assets/l5p63.png" alt="课件：大作业 Part 1" loading="lazy"><figcaption>课件 p63：把作业二的圆形障碍全部换成<strong>不等式 $Ax \le b$ 描述的 polytopes</strong>（用面表示、允许冗余），程序仍须生成 smooth path。要求 2.a / 2.b 二选一；开源工具：ZJU-FAST-Lab 的 L-BFGS-Lite 与 SQDP。</figcaption></figure>
+<p>圆形障碍只是作业二的简化——真实的桌子、楼、车、飞行器都用多边形 / 多面体表达。signed distance 的两种求法对应本页与第 6、7 页的内容：</p>
+<div class="pt-list">
+<li><span><strong>2.a 非光滑但精确</strong>：机器人在障碍外时用<strong>低维 QP</strong>（第 6 页 minimum norm 算法）算到每个多面体的最近点距离；障碍内取"到表面最近出口距离"的负值。距离场非光滑——配带非光滑处理能力的 L-BFGS（第 4 页）优化</span></li>
+<li><span><strong>2.b 光滑但近似</strong>：多面体的 signed distance 是"到各面距离的 max"——正好用本页的 LSE / softmax 磨光（第 2 节），在光滑距离场上做约束 $sd \ge 0$。考验自己的 novelty</span></li>
+</div>
+<p>底线要求：程序要<strong>真的收敛</strong>到 local min——不是程序挂了或提前退出"跑出来的结果"。</p>
+<h3>Part 2：TOPP 赋予时间（良好与优秀）</h3>
+<figure class="p-img"><img src="assets/l5p64.png" alt="课件：大作业 Part 2" loading="lazy"><figcaption>课件 p64：Part 2——沿 Part 1 的 smooth path 做 <strong>TOPP</strong>，要求：① 把 TOPP 正确 formulate 成 SOCP；②.a 自己实现 conic ALM 生成速度曲线（hard 模式）或 ②.b 调 MOSEK；③ 正确可视化 speed / acceleration profile。</figcaption></figure>
+<p>path 不是 trajectory——它不以时间为参数。接第 7 页的 TOPP：先把 progress 参数换算成<strong>弧长 + 坐标离散表</strong>，求出 $b(s) = \dot s^2$ 与 $\ddot s$，反解出 $v(t), a(t)$，然后：</p>
+<div class="pt-list">
+<li><span><strong>formulate</strong>：把 TOPP 写成 SOCP（第 7 页 p46 的离散化 + 目标进锥）——正确建出模型本身就值"良好"</span></li>
+<li><span><strong>求解二选一</strong>：2.b 调 MOSEK（经济实惠）＝良好；2.a 自己写 <strong>conic ALM</strong>（外层对偶更新 + 内层半光滑牛顿，第 7 页整页就是它的说明书）＝优秀</span></li>
+<li><span><strong>验证</strong>：画 speed / acceleration profile，检查不同 $v_{\max}, a_{\max}$ 下解是否正确贴界</span></li>
+</div>
+<p>评级哲学很松弛：Part 1 完成＝合格；Part 2 formulate + MOSEK＝良好；自写 conic ALM 解出 TOPP＝优秀——但<strong>不是唯一标准</strong>，把 MOSEK 用好同样是真本事。"造轮子派"（作者自称）在问题结构明确、调库"不得劲儿"时手写特化求解器可以快一截；但做研究做工程时，<strong>MOSEK 是最经济实惠的朋友</strong>。</p>
+<div class="editor-note"><span class="en-tag">整理者注</span><p>字幕把 conic ALM 调侃成"come 大家冷静"的谐音；MOSEK / Mosek 全文统一。</p></div>
+</section>
+
+<section id="sec8">
+<div class="sec-head"><span class="sec-num">08</span><h2>课程收官：一条主线串起八页</h2></div>
+<p>八页回望，这门课其实只讲了一件事：<strong>把眼前的难题变换成已知结构</strong>。</p>
+<div class="pt-list">
+<li><span><strong>第 1-2 页</strong>：五要素与两大假设、凸性判定——先辨认手里的东西是不是"好问题"（凸集 / 凸函数 / 条件数）</span></li>
+<li><span><strong>第 3-5 页</strong>：无约束三件套——最速下降 / 阻尼牛顿 / BFGS / L-BFGS / CG / Newton-CG，收敛速率与每步代价的权衡表</span></li>
+<li><span><strong>第 6 页</strong>：约束世界——谱系 LP ⊂ QP ⊂ SOCP ⊂ SDP、复杂度哲学、低维精确算法</span></li>
+<li><span><strong>第 7 页</strong>：ALM 双驱动驯服条件数、锥规划统一框架、TOPP 把时间开除出问题</span></li>
+<li><span><strong>本页</strong>：工程三板斧——磨光（让求解器有的放矢）、伴随（让自由度物尽其用）、选型（让线性代数不再拖后腿）</span></li>
+</div>
+<p>贯穿始终的变换清单：Cholesky 变量替换（椭圆→圆）、$z = y/\|y\|^2$（分离平面线性化）、$b(s) = \dot s^2$（时间消元）、inf-convolution（尖角→圆角）、伴随方程（$n$ 维变量→$m$ 维自由度）。加上贯穿全课的信念：<strong>理解问题本身，比记住复杂度表更重要</strong>——从十万赫兹的控制分配到机翼的十万网格，赢家永远是那些知道"哪里可以省、哪里必须抓"的人。</p>
+</section>
+
+<div class="summary-grid">
+<div class="sum-card"><h3>本页要点</h3><p>inf-convolution（$\inf_u f(u) + g(x-u)$）磨圆凸尖点，几何 = 抛物线扫包络取下边缘，epigraph 相加；Moreau envelope 是 $\frac{1}{2\gamma}\|\cdot\|^2$ 特例——$\gamma$ 越小越贴近、min 完全保持；mollifier 软化子卷积对一般函数磨光（光滑度随核提升），明星产物 softmax / LSE（光滑 max、顺序无关）与 CHKS（计算便宜）；样条拼接是工程化倒角；伴随敏感性分析：先解一次 $A^\mathsf{T}\lambda = \nabla_x g$，一次求解给出全部 $m$ 个方向导数——把约束分辨率与优化自由度解耦；线性求解器：direct（Cholesky ⅓n³ 最快 / LU / Bunch-Kaufman）vs iterative（黑箱 $Ax$ 接口 + preconditioning），稀疏分解靠 ordering（NP-hard 靠启发式）与 symbolic factorization 预计算；资源索引 GAMS / NEOS / HSL / autodiff.org；大作业：polytopes + 低维 QP 或 LSE 距离场 → TOPP→SOCP → MOSEK 或自写 conic ALM。</p></div>
+<div class="sum-card"><h3>课程收官</h3><p>八页一条主线：把难题变换成已知结构。变换清单：Cholesky 替换、分离平面 $z = y/\|y\|^2$、$b(s) = \dot s^2$、inf-conv、伴随解耦。理解问题 > 背复杂度表。</p></div>
+<div class="sum-card"><h3>延伸阅读</h3><p>Beck &amp; Teboulle 2012（smoothing 统一框架）、Chen &amp; Mangasarian 1994（mollifier）、教材 chapter 8.7（adjoint）、Templates for the Solution of Linear Systems（SIAM 1994）；本课程后续可探索：端到端自动驾驶、状态估计、VIO 代码解析、激光/视觉 SLAM 等课程。</p></div>
+</div>
+
+<div class="chapter-nav">
+<a href="../07-alm/index.html"><div class="cn-label">← 上一页</div><div class="cn-title">第 7 页 · 序列无约束化与增广拉格朗日</div></a>
+<a href="../index.html"><div class="cn-label">课程目录 →</div><div class="cn-title">机器人中的数值优化 · 全部 8 页</div></a>
+</div>
+
+</main>
+
+<footer>
+  <div class="container sources">
+    <h2>资料来源</h2>
+    <ol>
+      <li>
+        <span class="src-title">第五章/字幕/39.平滑技巧、40.伴随敏感性分析、41.线性求解器、42.大作业、43.优化软件资源（转写整理）；课件《第5讲_课件》p3-65。</span>
+        <span class="src-url">本地课件资料（路径不公开）</span>
+      </li>
+    </ol>
+  </div>
+</footer>
+
+<script src="../../../_shared/site.js"></script>
+<script src="assets/opt8-smooth.js?v=1"></script>
+</body>
+</html>

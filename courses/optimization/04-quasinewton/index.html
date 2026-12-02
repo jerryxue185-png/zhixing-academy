@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 4 页 · 拟牛顿法家族：BFGS / L-BFGS | 机器人中的数值优化</title>
+<link rel="stylesheet" href="../../../_shared/style.css">
+<style>
+  figure.p-img { margin:16px 0; max-width:820px; }
+  figure.p-img img { width:100%; height:auto; border:1px solid var(--rule); border-radius:8px; background:var(--bg2); }
+  figure.p-img figcaption { font-size:0.85rem; color:var(--muted); margin-top:8px; line-height:1.6; }
+</style>
+</head>
+<body>
+<div class="crumb">
+  <div class="container">
+    <a id="nav-home-link" href="../../../index.html">← 返回总目录</a>
+    <span class="crumb-path"><a href="../">机器人中的数值优化</a> / 第 4 页</span>
+  </div>
+</div>
+
+<header class="hero">
+  <div class="container">
+    <div class="kicker">Course 09 · EI75《机器人中的数值优化》</div>
+    <h1>拟牛顿法家族：BFGS / L-BFGS</h1>
+    <p class="sub">收敛速率谱系 · 割线条件与曲率恢复 · BFGS 更新 · Wolfe 条件与正定性保持 · 有限内存 two-loop recursion · 非光滑的 Lewis-Overton line search —— EI75 第 2 讲主体（视频 15-19）</p>
+    <div class="badges">
+      <span class="badge">汪哲培 主讲</span><span class="badge">5 视频 · 91min</span><span class="badge">课件 p4-34</span>
+    </div>
+  </div>
+</header>
+
+<main class="container has-math">
+<nav class="toc container">
+  <a href="#sec1">为什么要拟牛顿法</a>
+  <a href="#sec2">收敛速率谱系：从 sublinear 到 quadratic</a>
+  <a href="#sec3">拟牛顿的四目标：M 正定 ⇔ 下降方向</a>
+  <a href="#sec4">割线条件：从梯度差恢复曲率</a>
+  <a href="#sec5">BFGS 更新公式</a>
+  <a href="#sec6">Wolfe 条件：正定性保持的钥匙</a>
+  <a href="#sec7">L-BFGS：有限内存与 two-loop recursion</a>
+  <a href="#sec8">非光滑函数：Lewis-Overton line search</a>
+  <a href="#sec9">终极配方：cover 95% 机器人无约束优化问题</a>
+</nav>
+
+<section id="sec1">
+<div class="sec-head"><span class="sec-num">01</span><h2>为什么要拟牛顿法</h2></div>
+<figure class="p-img"><img src="assets/l2p7.png" alt="课件：为什么拟牛顿" loading="lazy"><figcaption>课件 p7：梯度下降 cheap 但慢、牛顿步快但贵——拟牛顿要两头占。</figcaption></figure>
+<p>回忆牛顿法的做法：在 $x_k$ 处取二阶近似二次模型（凸时正定），minimize 它（解析可解）得到牛顿步 $x_{k+1}$——二次函数一步到最优。但牛顿步能 apply 有<strong>两个前提</strong>：Hessian 必须算得出来，且严格正定（否则不可逆求不了，或负定 / 不定时牛顿步可能让函数上升而非下降）。</p>
+<p>牛顿步在实践中的缺陷清单：</p>
+<div class="pt-list">
+<li><span><strong>PSD 二次模型 minimizer 无穷多</strong>：半正定时最优点是一个集合，取离原点一百万远的那个也是"最优"——不知道取哪个</span></li>
+<li><span><strong>负曲率处反而上升</strong>：一维负曲率点的二次模型是朝下的抛物线，minimize 它会让 $f$ 值增大——远离目标</span></li>
+<li><span><strong>二次模型拟合差</strong>：函数非线性强的地方，二次模型失真，牛顿方向与真实下降方向一致性不高——牛顿法只在接近最优解时收敛飞快，离得远时白费算力</span></li>
+<li><span><strong>Hessian 奇异 → 步长可能无穷大</strong>：分段的直线处曲率为 0、梯度是常量，求逆后 step size 趋向无穷大——没有任何曲率信息预测该走多长</span></li>
+<li><span><strong>条件数大（poorly conditioned）→ 不稳定</strong>：最大奇异值远大于最小奇异值时牛顿法很脆弱</span></li>
+<li><span><strong>代价</strong>：稠密 Hessian 要算 $n^2/2$ 量级的二阶导；解线性方程组 $Md = -g$ 是 $O(n^3)$（或 $O(n^{2.7})$，取决于实现）</span></li>
+</div>
+<p>梯度下降恰好相反：cheap（只需 $f$ 与 $\nabla f$，$O(n)$ 遍历一遍）但收敛慢。目标：<strong>既有 $O(n)$ 量级的每步代价，又有接近牛顿法的收敛速率</strong>——这就是拟牛顿法。</p>
+<p>一个先行的结论：<strong>search direction 必须与负梯度成锐角</strong>（夹角 &lt; 90°）才能保证函数下降——沿等高线的切面朝下倾斜的方向走必下降；成直角是沿等高线走（瞬间不升不降）；钝角则上升。后面会看到这个锐角条件如何转成"Hessian 逆正定"。</p>
+</section>
+
+<section id="sec2">
+<div class="sec-head"><span class="sec-num">02</span><h2>收敛速率谱系：从 sublinear 到 quadratic</h2></div>
+<figure class="p-img"><img src="assets/l2p9.png" alt="课件：收敛速率" loading="lazy"><figcaption>课件 p8-9：收敛速率定义与对数精度曲线——linear 是直线、quadratic 是陡降曲线。</figcaption></figure>
+<p>定义 error $e_k = \|x_k - x^\star\|$，收敛速率谱系统一写成 $e_{k+1} \sim c\, e_k^{\,p}$：</p>
+<div class="table-wrap"><table>
+<tr><th>速率</th><th>$p$</th><th>特征</th><th>代表</th></tr>
+<tr><td>sublinear</td><td>$0 \lt p \lt 1$</td><td>比 linear 还慢，精度越高下降越缓（1e-2 精度可能要上千步）</td><td>一些次梯度方法</td></tr>
+<tr><td>linear</td><td>$p = 1$</td><td>等比例缩放（$c=0.1$：5.0 → 0.5 → 0.05…）；对数精度曲线上是<strong>直线</strong></td><td>梯度下降（凸光滑函数）</td></tr>
+<tr><td>superlinear</td><td>$1 \lt p \lt 2$</td><td>比 linear 陡、比 quadratic 缓</td><td><strong>BFGS / L-BFGS（目标）</strong></td></tr>
+<tr><td>quadratic</td><td>$p = 2$</td><td>每迭代一次<strong>精度位数翻倍</strong>（2 位 → 4 位 → 8 位 → 16 位），寥寥几步到浮点极限 $10^{-6}$；对数曲线上很陡的下降</td><td>牛顿法（收敛域内）</td></tr>
+</table></div>
+<p>拟牛顿在收敛速率上的目标：拿 <strong>superlinear</strong> 就够——不需要 quadratic，但显著快于 linear；同时 <strong>without all the hassle</strong>：不算全部 Hessian 元素、不解 $Hd = -g$ 线性方程组、不管可逆与否。</p>
+</section>
+
+<section id="sec3">
+<div class="sec-head"><span class="sec-num">03</span><h2>拟牛顿的四目标：M 正定 ⇔ 下降方向</h2></div>
+<p>拟牛顿法的设计目标四条：</p>
+<div class="pt-list">
+<li><span><strong>不要求所有二阶偏导</strong>——不然就与算 Hessian 没有区别</span></li>
+<li><span><strong>$Md = -g$ 有闭式/快速解</strong>——$M$ 是自己构造的，留出设计自由度让它不需要显式求解方程组</span></li>
+<li><span><strong>低秩、存储紧凑</strong>——不需要满秩的 $M$，只在重要方向上近似 $H$；存储 $O(n)$ 甚至 $O(1)$ 而非 $O(n^2)$</span></li>
+<li><span><strong>方向必下降 + 包含曲率信息</strong>——$M$ 尽可能接近 $H$，否则达不到接近牛顿的收敛速率</span></li>
+</div>
+<p><strong>核心结论：$M$（或 $M^{-1}$）严格正定 ⇔ 拟牛顿方向必为下降方向</strong>。推导：$d = -M^{-1} g$ 与 $-g$ 成锐角 ⇔ 内积 $\gt 0$ ⇔ $g^\mathsf{T} M^{-1} g \gt 0$ 对一切 $g \ne 0$ 成立 ⇔ $M^{-1}$ 正定 ⇔ $M$ 正定。（$g = 0$ 时已是最优解，无需讨论。）</p>
+</section>
+
+<section id="sec4">
+<div class="sec-head"><span class="sec-num">04</span><h2>割线条件：从梯度差恢复曲率</h2></div>
+<figure class="p-img"><img src="assets/l2p12.png" alt="课件：割线条件" loading="lazy"><figcaption>课件 p11-13：Hessian 天然满足的割线条件——曲率信息就藏在 (Δx, Δg) 对里。</figcaption></figure>
+<p>把 $\nabla f$ 看作一个单独的函数做一阶 Taylor 展开：</p>
+$$\nabla f(x + p) = \nabla f(x) + \nabla^2 f(x)\, p + o(\|p\|)$$
+<p>当 $x$ 与 $y$ 接近时 $p = y - x$ 很小，余项可忽略，得到<strong>割线条件（secant condition）</strong>：</p>
+$$\nabla f(y) - \nabla f(x) \;\approx\; \nabla^2 f(x)\, (y - x)$$
+<p>这正是 Hessian 本来就满足的性质——曲率信息藏在<strong>梯度差与位置差</strong>这对数据里。我们不需要算任何二阶导：只收集一系列 $(\Delta x, \Delta g)$ 更新对（一个 pair 叫一个 update pair），拿这些约束反过来<strong>拟合</strong> Hessian。收敛到最优解附近时，更新都集中在小邻域内，拟合往往很准确。</p>
+<p><strong>估计 $H$ 还是估计 $H^{-1}$？</strong>反正都要解 $Md = -g$ 这一步，不如直接估计<strong>逆 Hessian 的近似</strong> $B \approx H^{-1}$——拟牛顿方向就是 $d = B(-\nabla f)$，连方程组都不用解。记号约定（本课）：$H$ 代表 Hessian，$B$ 代表 inverse Hessian approximation（不同书记号不同，有的相反）。</p>
+<p>$x, y$ 隔得远时割线条件不一定真成立，但此时拟合相当于拿 $x, y$ 与两处梯度的 pair 构造一个局部二次模型——对迭代初期的收敛同样有积极意义（方向至少朝更优处走）。</p>
+</section>
+
+<section id="sec5">
+<div class="sec-head"><span class="sec-num">05</span><h2>BFGS 更新公式</h2></div>
+<figure class="p-img"><img src="assets/l2p14.png" alt="课件：BFGS" loading="lazy"><figcaption>课件 p14：BFGS 更新——满足割线条件、对称、且在 scale 距离度量下离 $B_k$ 最近。</figcaption></figure>
+<p>满足割线条件的 $B$ 有无穷多个，挑哪个？化成一个优化问题：先假设函数凸（后面推广到非凸），设先验的 $B_k$（$k=0$ 时取单位阵 $I$），求 $B_{k+1}$：</p>
+<div class="pt-list">
+<li>对称（逆 Hessian 对称，逆也应）</li>
+<li>满足割线条件（把新的 $\Delta x_k, \Delta g_k$ 约束加进去）</li>
+<li>与 $B_k$ 的距离尽量近——但<strong>不能用普通 Frobenius 距离</strong>：$B$ 的元素尺度悬殊（有 100 也有 0.1），每个元素的误差要<strong>同等看待相对误差</strong>——左乘右乘真实的 Hessian（取更新前后沿更新直线的平均 $\bar H$）做 scale，让度量与问题的 scale 无关</li>
+</div>
+<p>这里有个"鸡生蛋"的疑云：拿真实 Hessian 的平均做 normalize，而 $B$ 本身就是为近似 Hessian 而生——好在<strong>这个问题有解析解，且解与 $\bar H$ 的具体表达无关</strong>。解出来的更新公式就是 <strong>BFGS update</strong>（Broyden–Fletcher–Goldfarb–Shanno 四人姓氏按字母序排名，不分先后）：</p>
+$$B_{k+1} = \left(I - \frac{y_k s_k^\mathsf{T}}{y_k^\mathsf{T} s_k}\right) B_k \left(I - \frac{s_k y_k^\mathsf{T}}{y_k^\mathsf{T} s_k}\right) + \frac{y_k y_k^\mathsf{T}}{y_k^\mathsf{T} s_k}, \qquad s_k = \Delta x_k,\ y_k = \Delta g_k$$
+<p>形式很优美；推导有一点复杂（见 reading list）。逐条对照四目标验证：① 完全不需要二阶导——曲率从 $\Delta x, \Delta g$ 里拟合；② 直接估计了逆——拟牛顿步 $d = -B_k \nabla f$ 连方程组都不用解；③ 每步只存一个 $n \times n$ 矩阵，更新只需对 $B_k$ 左乘右乘（暂为 $O(n^2)$，下一节降到 $O(mn)$）；④ 更新本来就是在拟合局部二次模型——曲率信息持续恢复。</p>
+</section>
+
+<section id="sec6">
+<div class="sec-head"><span class="sec-num">06</span><h2>Wolfe 条件：正定性保持的钥匙</h2></div>
+<figure class="p-img"><img src="assets/l2p19.png" alt="课件：strong Wolfe" loading="lazy"><figcaption>课件 p17-20：weak 与 strong Wolfe 条件的几何图像与经验参数。</figcaption></figure>
+<p>$B_{k+1}$ 正定的传递条件是 $\Delta g^\mathsf{T} \Delta x \gt 0$（可由 $y^\mathsf{T}B_{k+1}y$ 分三种 case 展开严格证明：$B_{k+1}$ 拆成两个半正定项之和，各项在 $y \ne 0$ 时严格大于零）。那<strong>怎么保证内积大于零</strong>？——line search 满足 <strong>Wolfe conditions</strong> 就行。</p>
+<h3>weak Wolfe = Armijo + 曲率条件</h3>
+<div class="pt-list">
+<li><span><strong>Armijo（充分下降）条件</strong>：$f(x_k + \tau d) \le f(x_k) + c_1 \tau \nabla f_k^\mathsf{T} d$——截面曲线在"弱化斜率线以下"的点都满足（几何上是一段区间）</span></li>
+<li><span><strong>曲率条件（curvature condition，$c_2$）</strong>：新点的斜率"比原来更平，或已到对面山坡"——$\nabla f(x_{k+1})^\mathsf{T} d \ge c_2\, \nabla f(x_k)^\mathsf{T} d$。直观：走到山谷对面、坡度变正，或斜率接近零——两种情况的 progress 都很大</span></li>
+<li>两个条件各自确定一段可接受区间，<strong>交集</strong>（绿色区间）内的任意点都同时满足——经典文献证明：$0 \lt c_1 \lt c_2 \lt 1$ 且 line search 满足（weak）Wolfe ⇒ $\Delta x^\mathsf{T} \Delta g \gt 0$ ⇒ BFGS 更新正定 ⇒ 方向必下降</li>
+</div>
+<h3>strong Wolfe：抑制震荡</h3>
+<p>weak 版允许"冲过山谷到对面山坡"——每次 progress 很大但可能来回冲、产生震荡。strong 版给曲率条件的斜率加<strong>绝对值</strong>（$|\nabla f(x_{k+1})^\mathsf{T} d| \le c_2 |\nabla f(x_k)^\mathsf{T} d|$）——不允许走过头，把斜率压得更平、停在山谷底部附近。<strong>有抑制 line search 震荡的效应</strong>。</p>
+<p><strong>经验参数</strong>（benchmark 惯用，性能对此很鲁棒）：$c_1 = 10^{-4}$、$c_2 = 0.9$。工程上 weak 与 strong 性能 comparable，<strong>一般都用 weak</strong>（带插值拟合的 line search 依赖光滑性假设，病态函数上 weak 更稳；weak 版还有其他优势，下一节非光滑正是靠它）。</p>
+</section>
+
+<section id="sec7">
+<div class="sec-head"><span class="sec-num">07</span><h2>L-BFGS：有限内存与 two-loop recursion</h2></div>
+<figure class="p-img"><img src="assets/l2p24.png" alt="课件：L-BFGS" loading="lazy"><figcaption>课件 p24-25：L-BFGS 只维护 m 对 (s, y)——滑动窗口内做拟合。</figcaption></figure>
+<p>BFGS 并不完美：<strong>它保留所有历史的 $\Delta g$ 与 $\Delta x$</strong>。考虑一个非凸函数：100 步之前所在位置的二次信息，对当前 $x_k$ 处的曲率近似<strong>没有太大帮助</strong>（两者处于非凸函数不同的曲率方向部分）；且迭代充分长后 $B_k$ 会变成稠密矩阵——$O(n^2)$ 的存储与运算无法再降。</p>
+<p><strong>解法：设一个滑动窗口（memory / buffer）</strong>，只保留最近 $m$ 对 $(s_i, y_i)$ 参与拟合，太老的信息丢掉不参与 $B$ 的更新。两个好处：① 手动设置 $m$ 即可调节利用的曲率历史窗口（$m$ 取 8、16、24、32、36、48 都行，通常 $m \lt n/2$，$n = 10^5$ 时也取小常数）；② $B$ 的秩不会超过 $m$——低秩，才有办法避免 $n^2$ 的运算。</p>
+<h3>two-loop recursion：$O(mn)$ 的紧凑实现</h3>
+<p>朴素做法：每步从窗口出发，$B_0 = I$ 跑 $m$ 次 BFGS update 得 $B_m$ 再乘负梯度——复杂度 $O(m n^2)$，反而比普通 BFGS 更大！但注意窗口的运算结构：每次更新只在头部加最新的 $(s_k, y_k)$、尾部砍掉最老的——利用这个结构，<strong>存在一个完全等价但复杂度只有 $O(mn)$ 的紧凑算法</strong>（two-loop recursion，出自 Nocedal 的 limited memory BFGS 经典论文，reading list 里可查推导）。$m$ 是常数时近似 $O(n)$。两者得到的 $B$ 完全一致。</p>
+<h3>cautious update（Li-Fukushima 条件）</h3>
+<p>存储新的 $(s_k, y_k)$ 进窗口前，先验算 cautious update 条件（Li-Fukushima）；不满足就不存进去——窗口内容始终满足全局收敛性要求，所以 L-BFGS 也能在 general nonconvex 函数上保持收敛到 $\nabla f = 0$ 的点。这个条件是窗口的 <strong>safe guard</strong>，$m$ 并不是每次都要塞新数据。</p>
+</section>
+
+<section id="sec8">
+<div class="sec-head"><span class="sec-num">08</span><h2>非光滑函数：Lewis-Overton line search</h2></div>
+<figure class="p-img"><img src="assets/l2p27.png" alt="课件：nonsmooth关键问题" loading="lazy"><figcaption>课件 p26-29：把 L-BFGS 用到非光滑函数的关键问题与"必须用 weak Wolfe"的结论。</figcaption></figure>
+<p>工程里（planning / PNC）常遇到 <strong>if-else 组成的分片函数</strong>——连续但在分片边界处不可微。本来构造得好好的求解器，因需求加了非光滑项就报错。能不能直接把 L-BFGS 类拟牛顿方法用在非光滑函数上？<strong>可以</strong>——Lewis &amp; Overton 2013 年在 Mathematical Programming 上验证并给出了解决思路（不奢求收敛速率——非光滑本来就难，条件数大的非光滑问题同精度可能要多迭代一两个数量级的步数；只求不出 bug、给足时间能 work）。</p>
+<p>非光滑的三大困难：① 梯度不一定存在；② <strong>次梯度反方向不一定下降</strong>（第 2 页的核心警告）；③ 尖角处曲率无穷大——二次模型逼近的条件数爆炸。所以高维问题里"找不到正确的搜索方向"是主要矛盾。</p>
+<h3>关键工程技巧：必须用 weak Wolfe</h3>
+<p><strong>strong Wolfe 在非光滑函数上可能无解（空集）</strong>：强曲率条件要求把斜率"压平"——但非光滑处梯度从负跳到正、中间没有过零点，压平的点不存在。直接强行套用很多 Fortran / C 版 L-BFGS（多数默认 strong Wolfe）就会各种报错。<strong>weak 版不存在这个问题</strong>："到对面山坡"的解在非光滑时仍存在（正斜率的点照样可被接受），两个条件的交集必有解。这是工程实践上重要的技巧。</p>
+<h3>不能用插值拟合 line search</h3>
+<p>光滑函数上常用的二次/三次插值拟合（拿两次试探的 $f, f'$ 拟合 surrogate 求最低点作新试探步长）在<strong>条件数大或非光滑</strong>函数上稳定性很差——尖角处拟合出的二次曲线最低点离真实最优差太远。所以用<strong>不假设任何光滑性的简单方案</strong>：</p>
+<h3>Lewis-Overton line search 流程</h3>
+<div class="pt-list">
+<li><span>维护区间 $[\ell, u]$，初始 $\ell = 0$、$u = +\infty$（满足 weak Wolfe 的绿色解集必在其中）；试探 $\alpha = 1$</span></li>
+<li><span>若 $\alpha$ <strong>不满足充分下降</strong>（$s(\alpha)$ 失败）：$\alpha$ 太大——由 bounded sub-level set 假设，$\alpha$ 足够大必失败；把上界 $u \leftarrow \alpha$（有限化）</span></li>
+<li><span>若满足充分下降但<strong>不满足曲率条件</strong>（$c(\alpha)$ 失败）：下界 $\ell \leftarrow \alpha$；若 $u$ 仍为 $+\infty$ 则 $\alpha \leftarrow 2\ell$（加倍试探），否则 $\alpha \leftarrow (\ell + u)/2$（二分）</span></li>
+<li><span>循环——区间长度在第 $k$ 次试探时是 $2^{-k}$：想要 0.1 的区间精度只需 $\log_2(10)$ 次试探，<strong>效率很高</strong>；Lewis-Overton 论文证明有限次必找到 weak Wolfe 解</span></li>
+</div>
+<p>没有拟合、没有插值——特别简单、特别鲁棒，同时适用于 smooth nonconvex 与 nonconvex nonsmooth。<strong>工程假设</strong>：非光滑点的测度为零（二维平面上只有一条线不可导，面积是零）——几乎不可能碰到不可导点，但<strong>初值 $x_0$ 必须挑一个可导的点</strong>，这样 L-BFGS + Lewis-Overton 几乎不可能遇到梯度不存在的点，就能正确 work。</p>
+<p>实验对比：含绝对值的非光滑函数上，BFGS / L-BFGS 配 Lewis-Overton line search 稳步向局部极小前进，收敛速度 acceptable；条件数 $n^2$ 很大时收敛变慢但始终 acceptable（1e-6 精度七八百次迭代，不到一万次）。</p>
+</section>
+
+<section id="sec9">
+<div class="sec-head"><span class="sec-num">09</span><h2>终极配方：cover 95% 机器人无约束优化问题</h2></div>
+<figure class="p-img"><img src="assets/l2p33.png" alt="课件：终极配方" loading="lazy"><figcaption>课件 p32-33：L-BFGS（nonconvex + nonsmooth 版）的完整配方与课程小结。</figcaption></figure>
+<p>把本页所有子模块拼起来——一个特别鲁棒、收敛速率令人满意、对函数高阶信息要求极少的算法：</p>
+<div class="pt-list">
+<li><span><strong>Line search</strong>：Lewis-Overton（weak Wolfe，无拟合，区间二分/加倍）</span></li>
+<li><span><strong>更新</strong>：L-BFGS 滑动窗口 + cautious update（Li-Fukushima 条件筛选入窗）</span></li>
+<li><span><strong>计算</strong>：two-loop recursion，每次迭代 $O(mn)$，$m$ 常数时即 $O(n)$</span></li>
+<li><span><strong>适用</strong>：nonconvex + nonsmooth + 条件数极大——<strong>能 cover 95% 以上机器人领域遇到的无约束优化问题</strong></span></li>
+</div>
+<p>下一页讲另一条 Hessian-free 路线（共轭梯度 / 牛顿 CG）与它的实际应用。作业预告：实现本配方的关键子模块（不必全部实现），并用它求解第 5 页的应用问题——平滑导航路径生成。</p>
+</section>
+
+<div class="summary-grid">
+<div class="sum-card"><h3>本页要点</h3><p>牛顿步两前提与缺陷清单；收敛速率谱系（p 次方统一式）；拟牛顿四目标；M 正定 ⇔ 下降；割线条件藏曲率，直接估计逆 Hessian B；BFGS update（scale 距离度量有解析解，四人按字母序）；正定性传递条件 ΔgᵀΔx>0 ← weak Wolfe（c₁=1e-4、c₂=0.9），strong 版压平斜率抑制震荡；L-BFGS 滑窗 + two-loop recursion O(mn) + Li-Fukushima cautious update；非光滑必须 weak Wolfe（strong 可能空集）+ Lewis-Overton 区间搜索 + x₀ 可导；终极配方 cover 95%。</p></div>
+<div class="sum-card"><h3>下一页</h3><p>第 5 页 · 共轭梯度与牛顿 CG——另一条 Hessian-free 路线 + 平滑导航路径生成应用。</p></div>
+<div class="sum-card"><h3>贯穿线索</h3><p>本页的 L-BFGS 终极配方在第 5 页应用里直接当求解器用（objective = 二次能量 + 非光滑势场）；"一阶方法两种定义"为 CG 的定位铺垫。</p></div>
+</div>
+
+<div class="chapter-nav">
+<a href="../03-descent/index.html"><div class="cn-label">← 上一页</div><div class="cn-title">第 3 页 · 无约束优化入门</div></a>
+<a href="../05-cg/index.html"><div class="cn-label">下一页 →</div><div class="cn-title">第 5 页 · 共轭梯度与牛顿 CG</div></a>
+</div>
+
+</main>
+
+<footer>
+  <div class="container sources">
+    <h2>资料来源</h2>
+    <ol>
+      <li>
+        <span class="src-title">第二章/字幕/15.为什么要引入拟牛顿法、16.凸且光滑的函数的BFGS优化算法、17.非凸但平滑的函数BFGS优化算法、18.L-BFGS优化算法、19.非凸非平滑函数的BFGS优化方法（转写整理）；课件《L2-Numerical Optimization in Robotics》p4-34。</span>
+        <span class="src-url">本地课件资料（路径不公开）</span>
+      </li>
+    </ol>
+  </div>
+</footer>
+
+<script src="../../../_shared/site.js"></script>
+</body>
+</html>

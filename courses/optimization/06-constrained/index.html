@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 6 页 · 约束优化入门：分类、复杂度与低维精确算法 | 机器人中的数值优化</title>
+<link rel="stylesheet" href="../../../_shared/style.css">
+<style>
+  figure.p-img { margin:16px 0; max-width:820px; }
+  figure.p-img img { width:100%; height:auto; border:1px solid var(--rule); border-radius:8px; background:var(--bg2); }
+  figure.p-img figcaption { font-size:0.85rem; color:var(--muted); margin-top:8px; line-height:1.6; }
+</style>
+</head>
+<body>
+<div class="crumb">
+  <div class="container">
+    <a id="nav-home-link" href="../../../index.html">← 返回总目录</a>
+    <span class="crumb-path"><a href="../">机器人中的数值优化</a> / 第 6 页</span>
+  </div>
+</div>
+
+<header class="hero">
+  <div class="container">
+    <div class="kicker">Course 09 · EI75《机器人中的数值优化》</div>
+    <h1>约束优化入门：分类、复杂度与低维精确算法</h1>
+    <p class="sub">active / inactive 约束 · LP → QP → SOCP → SDP 谱系 · 最坏时间复杂度与选型哲学 · Seidel 低维 LP · minimum norm 低维严格凸 QP —— EI75 第 3 讲前半（视频 26-29）</p>
+    <div class="badges">
+      <span class="badge">汪哲培 主讲</span><span class="badge">4 视频 · 84min</span><span class="badge">课件 p3-40</span>
+    </div>
+  </div>
+</header>
+
+<main class="container has-math">
+<nav class="toc container">
+  <a href="#sec1">约束优化的定义与 active / inactive</a>
+  <a href="#sec2">问题分类谱系：LP → QP → SOCP → SDP</a>
+  <a href="#sec3">最坏时间复杂度与选型哲学</a>
+  <a href="#sec4">低维 LP：Seidel 增量算法</a>
+  <a href="#sec5">低维严格凸 QP：minimum norm 转化</a>
+</nav>
+
+<section id="sec1">
+<div class="sec-head"><span class="sec-num">01</span><h2>约束优化的定义与 active / inactive</h2></div>
+<figure class="p-img"><img src="assets/l3p4.png" alt="课件：约束优化定义" loading="lazy"><figcaption>课件 p4-5：约束优化的一般形式——在 $g(x) \le 0$、$h(x) = 0$ 划定的可行解集合里最小化 $f(x)$。</figcaption></figure>
+<p>相比前两讲，约束优化多了 $g(x) \le 0$（不等式）与 $h(x) = 0$（等式）——要在它们共同划定的<strong>可行解集合（feasible set）</strong>里找 $f(x)$ 的最小值。通常而言，<strong>约束优化比对应的无约束优化更难解</strong>——怎么设计算法、还得快，就是本讲的内容。</p>
+<p>本讲与其他同类课程的不同：从<strong>最基本的精确算法</strong>讲起——维度很小、约束很多时，精确算法性能很好、给出精确解。这类"约束多、维度低、需要频繁求解、效率要求高"的问题在<strong>规划控制与导航</strong>里非常常见。之后讲一般约束的 ALM（增广拉格朗日）——OSQP 用的 ADMM 是一阶算法、SQP / 内点法是二阶，<strong>ALM 介于其间（可以理解为一点五阶）</strong>：超线性收敛、每步代价比 SQP / IPM 显著低、结构简单——工程上 prefer（第 7 页）。</p>
+<h3>active 与 inactive：约束最优解的第一直觉</h3>
+<p>直观例子：$f(x) = x_1^2 + 2x_2^2$（椭圆等高线），$g(x)$ 是一个椭圆区域 $\le 0$：</p>
+<div class="pt-list">
+<li><span><strong>约束 active（起作用）</strong>：椭圆挪开后无约束最优点落在椭圆外——最优解被推到<strong>约束边界上</strong>，$x^\star \ne x_{\text{无约束}}$</span></li>
+<li><span><strong>约束 inactive（不起作用）</strong>：椭圆把无约束最优点包住了——约束最优解 = 无约束最优解，约束"松弛"，加不加都无所谓</span></li>
+</div>
+<p>这个二分直觉贯穿整个约束优化：很多算法（包括下一节的精确算法）都在利用"最优解要么不动、要么躺在边界上"。</p>
+</section>
+
+<section id="sec2">
+<div class="sec-head"><span class="sec-num">02</span><h2>问题分类谱系：LP → QP → SOCP → SDP</h2></div>
+<figure class="p-img"><img src="assets/l3p6.png" alt="课件：分类" loading="lazy"><figcaption>课件 p6：约束优化的分类谱系——四类结构化问题 + 一般形式。</figcaption></figure>
+<div class="table-wrap"><table>
+<tr><th>类型</th><th>目标函数</th><th>约束</th><th>要点</th></tr>
+<tr><td><strong>LP</strong> 线性规划</td><td>$c^\mathsf{T}x + d$（线性）</td><td>全线性：$Ax \le b$、$Ex = f$</td><td>$A$ 是 $m \times n$ 常量矩阵。注意约束系统本身可能无解（超定方程易无解——三个等式只有唯一解却再要求第四个）</td></tr>
+<tr><td><strong>QP</strong> 二次规划</td><td>$\tfrac{1}{2}x^\mathsf{T}Qx + c^\mathsf{T}x$（$Q$ 半正定）</td><td>线性</td><td>除非特殊说明，QP 的 $Q$ 默认半正定（凸二次规划）；$Q$ 不定则很难解。<strong>QP 设 $Q = 0$ 就是 LP</strong>——QP 包含 LP</td></tr>
+<tr><td><strong>QCQP</strong></td><td>二次</td><td>二次</td><td>可以人工构造出 <strong>NP-hard</strong> 的实例——一般不碰</td></tr>
+<tr><td><strong>SOCP</strong> 二阶锥规划</td><td>线性</td><td>$\|A_i x + b_i\| \le c_i^\mathsf{T}x + d_i$，即 $(A_ix+b_i,\ c_i^\mathsf{T}x+d_i) \in K_i$（二阶锥）</td><td>不等式带"$x$ 的二范数 ≤ 另一个线性式"的固有形式；每个锥维度 $k_i$ 可以不同</td></tr>
+<tr><td><strong>SDP</strong> 半定规划</td><td>线性</td><td>$A_0 + \sum_i x_i A_i \preceq 0$（广义不等式：半负定）</td><td>$A_i$ 是 $k_i \times k_i$ 方阵；"喇叭号"不等式就是半正定/半负定</td></tr>
+<tr><td><strong>一般约束优化</strong></td><td>任意</td><td>任意</td><td>$f, g, h$ 形式任意多变——<strong>最难</strong>，本课第 7 页的 ALM 处理它</td></tr>
+</table></div>
+<p><strong>包含关系</strong>：LP ⊂ QP ⊂ SOCP ⊂ SDP（QP 把 $Q$ 置零退化为 LP；QP 有标准转换成 SOCP 的写法；SOCP 有标准转换成 SDP 的写法）。LP / SOCP / SDP 三类都是线性目标 + 线性等式约束，<strong>唯一差别在不等式的形式</strong>。几何形象：三维里线性不等式的交集是一个<strong>凸多面体</strong>（几个平面的交）；SOCP 是<strong>冰激凌锥</strong>（锥内部与表面都是可行解）；SDP 的变量是矩阵，三维可视化已经很抽象、高维难以想象。</p>
+</section>
+
+<section id="sec3">
+<div class="sec-head"><span class="sec-num">03</span><h2>最坏时间复杂度与选型哲学</h2></div>
+<figure class="p-img"><img src="assets/l3p7.png" alt="课件：复杂度" loading="lazy"><figcaption>课件 p7-9：内点法的最坏时间复杂度——$l$ 是精度位数（accuracy digits）。</figcaption></figure>
+<p>这四类结构化问题已被研究得很透：<strong>存在多项式时间的内点法（IPM）</strong>，把最优解求到 $l$ 个精度位以内，最坏复杂度（$m$ 约束个数、$n$ 变量维度）：</p>
+<div class="table-wrap"><table>
+<tr><th>问题</th><th>最坏复杂度（$l$ 视为常数）</th><th>说明</th></tr>
+<tr><td>LP</td><td>$n^{3.5}$（关于 $m$：$m^{1.5} n$）</td><td>$n$ 与 $m$ 的增长都重要</td></tr>
+<tr><td>SOCP</td><td>$n^3 + m^{2.5} n + \sum k_i$ 相关项</td><td>$k_i$ 为各锥维度</td></tr>
+<tr><td>SDP</td><td>比 SOCP 多 $\sum k_i^3$ 量级</td><td>复杂度明显上台阶</td></tr>
+</table></div>
+<p><strong>选型原则：能用 LP 解就不用 QP，能用 QP 就不用 SOCP，能用 SOCP 就不用 SDP</strong>——复杂度是逐级增长的。</p>
+<h3>为什么这门课不讲内点法？——走路 vs 飞机</h3>
+<p>IPM 理论复杂度有 guarantee、也被证明复杂度的方法里实用性最高。但<strong>理论复杂度与实际表现是两回事</strong>：走路一定比飞机慢吗？去隔壁超市买东西直接走路就行，犯不着进机场出机场。再如：方法 A 常数 0.1 但复杂度 $n^2$，方法 B 大常数但 $O(\log n)$——研究视角 B 高到不知道哪里去；但实际 $n$ 顶破天是 10 的话，A 完胜。选方法不该选复杂度最低的，<strong>该选最合适的</strong>——这也是 OSQP 这类一阶方法（ADMM）受欢迎的原因：灵活、精度要求不高的问题上够用。</p>
+<p>IPM 的三个特点：① $m, n$ 同量级时约 $\sqrt{m}$ 次迭代（次数少）；② 但<strong>每次迭代</strong>要处理 $(n+m) \times (n+m)$ 大矩阵的计算与求逆——稠密大规模问题（$n + m \sim 10^4$）一次迭代的 $O(n^3)$ 都可能算不完。这正是低维精确算法（下两节）与 ALM（第 7 页）的生存空间。</p>
+<figure class="p-img"><img src="assets/l3p10.png" alt="课件：近似vs精确" loading="lazy"><figcaption>课件 p10-11：近似算法 vs 精确算法的谱系——单纯形精确但最坏复杂度指数、IPM 多项式但只能近似。</figcaption></figure>
+<p>精确算法的另一个代表是<strong>单纯形法</strong>：精确、practical performance 可接受（GLPK 等知名 LP 库至今大量使用它），但最坏复杂度随问题参数指数增长——只有规模很大时才值得换内点法。</p>
+</section>
+
+<section id="sec4">
+<div class="sec-head"><span class="sec-num">04</span><h2>低维 LP：Seidel 增量算法</h2></div>
+<figure class="p-img"><img src="assets/l3p14.png" alt="课件：几何解释" loading="lazy"><figcaption>课件 p13-15：低维 LP 的几何——halfspace 的交集是凸多面体，最优解以 $c$ 为法向量的支撑平面刻画。</figcaption></figure>
+<h3>问题设定：为什么"低维"</h3>
+<p>Low dimensional 指<strong>变量维度 $d$ 是个位数</strong>（1-10），但<strong>约束个数 $m$ 可以很大</strong>（一千、一万、一亿都行）。导航规划控制问题正是这个形态：变量维度对应空间维度（二维的车、三维的飞机、含时间约束的四维时空），约束对应"与所有障碍物不碰撞"——障碍物多则约束多。这类问题需要<strong>精确解</strong>且<strong>效率高</strong>。</p>
+<h3>几何刻画</h3>
+<p>每个线性不等式是一个 halfspace，交集是可行域（二维凸 polygon、$d$ 维 convex polytope）。最优解的刻画：找一个以 $c$ 为法向量、经过 $v_{\text{opt}}$ 的平面，它的半空间<strong>恰好包含整个可行域</strong>——$c^\mathsf{T}x \le v_{\text{opt}}$ 是可行域的最优支撑面。最大化 $c^\mathsf{T}x$ = 沿 $c$ 方向投影最远。</p>
+<h3>Seidel 算法（增量式 incremental）</h3>
+<figure class="p-img"><img src="assets/l3p20.png" alt="课件：Seidel二维" loading="lazy"><figcaption>课件 p19-24：二维 case——active 约束出现时，把旧约束与目标投影到新边界上，降一维递归。</figcaption></figure>
+<p><strong>基座：一维 LP，$O(n)$ 精确解</strong>——维护区间 $[\ell, r]$，逐个约束收窄（左端点/右端点），发现 $\ell \gt r$ 即 infeasible；否则三种情况判别最优点（原点在区间内 → 解为 0；否则取近端）。</p>
+<p><strong>二维的增量步骤</strong>：假设已有前 $i-1$ 个约束的最优解 $v_{i-1}$，加入新半空间 $h_i$：</p>
+<div class="pt-list">
+<li><span>$v_{i-1} \in h_i$：$h_i$ inactive——$v_i = v_{i-1}$，一步完成</span></li>
+<li><span>$v_{i-1} \notin h_i$：$h_i$ active——<strong>新最优解一定在 $h_i$ 的边界上</strong>（否则悖论：若不在边界上说明 $h_i$ inactive，$v_{i-1}$ 就应该仍然最优——矛盾）。此时把目标系数 $c$ 与所有旧约束<strong>投影到 $h_i$ 的边界直线上</strong>（二维降为一维数轴：$c$ 投影成一个标量系数、每个半空间投影成一段区间），调一维 LP 解出 $v_i$，再反投影回二维</span></li>
+</div>
+<p><strong>$d$ 维推广</strong>：active 时投影到边界（$d-1$ 维）<strong>递归</strong>求解，逐层降维直到一维。配合<strong>随机化约束顺序</strong>（randomized 是复杂度的 randomize，不是探索策略的），达到<strong>期望线性时间</strong>——这正是"用随机化降低精确算法复杂度"的经典案例（reading list 第二本）。应用见课件 p27（导航中的碰撞检测类问题）。</p>
+</section>
+
+<section id="sec5">
+<div class="sec-head"><span class="sec-num">05</span><h2>低维严格凸 QP：minimum norm 转化</h2></div>
+<figure class="p-img"><img src="assets/l3p30.png" alt="课件：低维QP" loading="lazy"><figcaption>课件 p29-30：严格凸低维 QP 没有现成方案——先转化为凸多面体内离原点最近的点。</figcaption></figure>
+<p>问题：$\min \tfrac{1}{2}x^\mathsf{T}M_Q x + c_Q^\mathsf{T}x \ \text{s.t.}\ A_Qx \le b_Q$，其中 $M_Q$ <strong>严格正定</strong>对称（不能负定、不定、半正定——严格凸），$x$ 低维、$m$ 很大。要<strong>精确解</strong>，不是数值迭代的近似。这<strong>没有现成方案</strong>，做法分两步：</p>
+<h3>第一步：把椭圆等高线变成圆——Cholesky 变量替换</h3>
+<p>$M_Q$ 低维严格正定，Cholesky 分解 $M_Q = L_Q L_Q^\mathsf{T}$ 很快（三角阵的逆回代也快）。令 $x = L_Q^{-\mathsf{T}} y$，代入目标整理成：</p>
+$$\min_y \ \tfrac{1}{2}\|y\|^2 \ \text{s.t.}\ Ey \le f$$
+<p>其中 $E = A_Q L_Q^{-\mathsf{T}}$、$f$ 相应变化——每个约束行过一遍即可解析算出（$O(mn)$，$m$ 大也只要逐行处理）。几何意义：<strong>椭圆等高线的 QP 变成了圆等高线的 minimum norm problem</strong>——在凸多面体里找<strong>离原点最近的点</strong>。变换可逆（$M_Q$ 严格正定保证 $L_Q$ 可逆），解出 $y^\star$ 后映回 $x^\star$。</p>
+<h3>第二步：minimum norm 的增量精确算法</h3>
+<figure class="p-img"><img src="assets/l3p38.png" alt="课件：d维minimum norm" loading="lazy"><figcaption>课件 p31-39：一维三分判别、二维投影、$d$ 维递归——与 Seidel 同构的增量式精确算法。</figcaption></figure>
+<div class="pt-list">
+<li><span><strong>一维</strong>：维护区间 $[\ell, r]$（同 Seidel）；三分判别——$0 \in [\ell, r]$ 解为 0（原点本身可行且最近）；否则取离原点近的端点</span></li>
+<li><span><strong>二维</strong>：增量加入半空间；当前解 $v$ 违反新约束时，新最优解在边界上——把<strong>原点正投影到边界上</strong>作为新的低维原点，旧约束投影到边界成为一维区间，解一维 minimum norm 后反投影还原。注意两种情形：原点投影落在可行区间内 → 最优解就是投影点本身；否则取区间近端点</span></li>
+<li><span><strong>$d$ 维</strong>：同样的递归——active 时投影到约束边界降一维，直到一维基座。同样配合随机化达到期望线性复杂度</span></li>
+</div>
+<p>至此，低维 LP 与低维严格凸 QP 都有了"约束多、维度低、精确解、线性时间"的算法——这正是导航与规划控制里高频小问题（每个控制周期都要解）需要的求解器形态。一般形式（$f, g, h$ 任意）的约束优化怎么办？——下一页的序列无约束化与 PHR 增广拉格朗日。</p>
+</section>
+
+<div class="summary-grid">
+<div class="sum-card"><h3>本页要点</h3><p>约束优化五要素与 active/inactive 二分直觉；分类谱系 LP ⊂ QP ⊂ SOCP ⊂ SDP（唯一差别在不等式形式，几何：多面体 / 冰激凌锥 / 矩阵锥）；QCQP 可 NP-hard；IPM 复杂度逐级上台阶——能用低阶就不用高阶；选型哲学"走路 vs 飞机"——选最合适的不选复杂度最低的；Seidel 低维 LP（incremental + active 投影降维 + 随机化期望线性）；低维严格凸 QP = Cholesky 变换 → minimum norm → 同构的投影递归精确算法。</p></div>
+<div class="sum-card"><h3>下一页</h3><p>第 7 页 · 序列无约束化与增广拉格朗日——KKT 条件、PHR 方法与机器人三大应用 + 锥扩展。</p></div>
+<div class="sum-card"><h3>贯穿线索</h3><p>本页"active 约束决定最优解位置"的直觉在第 7 页 KKT 条件里公式化；低维精确算法思想（降维 + 递归）是计算几何与优化结合的范例。</p></div>
+</div>
+
+<div class="chapter-nav">
+<a href="../05-cg/index.html"><div class="cn-label">← 上一页</div><div class="cn-title">第 5 页 · 共轭梯度与牛顿 CG</div></a>
+<a href="../07-alm/index.html"><div class="cn-label">下一页 →</div><div class="cn-title">第 7 页 · 序列无约束化与增广拉格朗日</div></a>
+</div>
+
+</main>
+
+<footer>
+  <div class="container sources">
+    <h2>资料来源</h2>
+    <ol>
+      <li>
+        <span class="src-title">第三章/字幕/26.带约束优化问题的定义、27.带约束优化问题的分类及复杂度、28.低维线性时间线性规划算法：Seidel算法、29.低维线性时间严格凸二次规划算法（转写整理）；课件《L3-Numerical Optimization in Robotics》p3-40。</span>
+        <span class="src-url">本地课件资料（路径不公开）</span>
+      </li>
+    </ol>
+  </div>
+</footer>
+
+<script src="../../../_shared/site.js"></script>
+</body>
+</html>

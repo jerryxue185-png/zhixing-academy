@@ -1,0 +1,170 @@
+{
+  "tracks": [
+    {
+      "id": "autonomy",
+      "label": "自动驾驶 · 规划决策控制"
+    },
+    {
+      "id": "robotics",
+      "label": "机器人 · 运动规划"
+    },
+    {
+      "id": "perception",
+      "label": "感知 · 定位与建图"
+    },
+    {
+      "id": "learning",
+      "label": "端到端 · 强化学习 / 模仿学习 / VLA"
+    },
+    {
+      "id": "math",
+      "label": "数学基础 · 优化与估计"
+    }
+  ],
+  "courses": [
+    {
+      "id": "planning",
+      "track": "autonomy",
+      "num": "Course 01",
+      "label": "决策规划算法",
+      "tag": "Course 01 · 老王系列",
+      "title": "自动驾驶决策规划算法 · 全套教程",
+      "desc": "以 Apollo EM Planner 为主线，从数学基础（五次多项式 / 凸优化 / Frenet）到决策规划核心（参考线 / DP / QP / 速度规划），再到论文详解与展望。23 讲全覆盖，含大量数值验证与动图。",
+      "url": "./courses/planning/",
+      "lectures": 23,
+      "lecturesLabel": "23 讲",
+      "progress": 100,
+      "progressLabel": "100%",
+      "status": "done",
+      "statusLabel": "🎉 完结"
+    },
+    {
+      "id": "plan-ctrl",
+      "track": "autonomy",
+      "num": "Course 02",
+      "label": "规划与控制",
+      "tag": "Course 02 · 姊妹课程",
+      "title": "自动驾驶规划与控制 · 全 8 章",
+      "desc": "决策规划课的完美互补：从控制（PID / Stanley / LQR / MPC）一路讲到规划（RRT / Lattice / 决策机制 / A* 路径规划），学完可站在规控全局视角看算法设计。",
+      "url": "./courses/plan-ctrl/",
+      "lectures": 8,
+      "lecturesLabel": "8 章",
+      "progress": 100,
+      "progressLabel": "100%",
+      "status": "done",
+      "statusLabel": "🎉 完结"
+    },
+    {
+      "id": "control",
+      "track": "autonomy",
+      "num": "Course 03",
+      "label": "控制算法",
+      "tag": "Course 03 · 老王系列",
+      "title": "自动驾驶控制算法 · 12 讲",
+      "desc": "老王控制算法课全链路：运动学 / 动力学建模、横向误差模型与 LQR、前馈、匹配点、完整算法综合，再到纵向控制（功率链 / 标定表）与规划接口收官，番外补转向不足/过度转向。11 讲全部整理，含数值验证与交互图（第十一讲 PDF 缺失，待补资料）。",
+      "url": "./courses/control/",
+      "lectures": 12,
+      "lecturesLabel": "12 讲",
+      "progress": 92,
+      "progressLabel": "11 / 12",
+      "status": "done",
+      "statusLabel": "🎉 完结"
+    },
+    {
+      "id": "motion-plan",
+      "track": "robotics",
+      "num": "Course 04",
+      "label": "运动规划",
+      "tag": "Course 04 · 深蓝学院",
+      "title": "移动机器人运动规划 · 全 8 章",
+      "desc": "深蓝学院高飞团队经典课：搜索 / 采样 / 动力学约束三大前端 + minimum-snap 与软硬约束两大后端 + MDP 决策与 MPC 在线执行，机器人视角的规划全栈。Fast-Planner 系开源贯穿，与自动驾驶线深度互证。2022 新版（14 章，含特邀讲座）已上线 → 见 Course 06。",
+      "url": "./courses/motion-plan/",
+      "lectures": 8,
+      "lecturesLabel": "8 章",
+      "progress": 100,
+      "progressLabel": "100%",
+      "status": "done",
+      "statusLabel": "🎉 完结"
+    },
+    {
+      "id": "motion-plan-v2",
+      "track": "robotics",
+      "num": "Course 06",
+      "label": "运动规划·新版",
+      "tag": "Course 06 · 深蓝学院新版",
+      "title": "移动机器人运动规划 · 2022 新版全 14 章",
+      "desc": "深蓝学院 2022 改版课：第 1-8 章高飞主讲、课件升级 V3（新增地图结构 / 状态栅格 / 两点边界值最优控制 / 闭式解 / 实现细节等专题节），第 9-14 章特邀讲座——采样路径规划、基于优化的轨迹规划、MPC（Jialin Ji）、集群机器人与经典局部规划框架。70 个视频 FunASR 全转写，与 Course 04 经典版互为对照。",
+      "url": "./courses/motion-plan-v2/",
+      "lectures": 14,
+      "lecturesLabel": "14 章",
+      "progress": 100,
+      "progressLabel": "14 / 14",
+      "status": "done",
+      "statusLabel": "🎉 完结"
+    },
+    {
+      "id": "vln",
+      "track": "learning",
+      "num": "Course 05",
+      "label": "视觉语言导航 VLN",
+      "tag": "Course 05 · 具身智能",
+      "title": "视觉语言导航 VLN · 理论与实践",
+      "desc": "具身智能导航全栈：从 VLN 任务定义与 R2R 等数据集，到序列/融合架构（Seq2Seq、Recurrent VLN-BERT、HAMT）、IL/RL 学习范式、视觉语言预训练（PREVALENT、BEVBert），再到 LLM 时代（NavGPT、NaVid）、空中 VLN 与真机部署（Sim2Real）。8 章按视频语音转写（FunASR）+ 课件整理，另有实操 Project 1-4（MatterSim/R2R、Habitat/VLN-CE、REVERIE/DUET、AirSim/AerialVLN）整理为动手页。",
+      "url": "./courses/vln/",
+      "lectures": 9,
+      "lecturesLabel": "8 章 + 实操",
+      "progress": 100,
+      "progressLabel": "8 / 8",
+      "status": "done",
+      "statusLabel": "🎉 完结"
+    },
+    {
+      "id": "manipulation",
+      "track": "learning",
+      "num": "Course 07",
+      "label": "机械臂抓取与操作",
+      "tag": "Course 07 · 具身智能",
+      "title": "机械臂抓取与操作 · 从经典方法到 VLA",
+      "desc": "机械臂操作全栈：围绕同一条 pick & place 流水线（位姿估计 → 抓取位姿 → 规划/IK），依次讲经典方法（规划控制、视觉感知与 6D 位姿估计）、抓取学习（2D/6DoF）、模仿学习（BC / Interactive IL / IRL / GAIL / ACT / Diffusion）、强化学习（Q-learning / Policy Gradient / AC / Offline RL）与大模型（Transformer、LLM/VLM 分层规划、RT-1/RT-2/Octo/OpenVLA）。49 个视频 FunASR 转写 + 21 份课件整理，含 ACT 与 MuJoCo A1 两大实战项目。",
+      "url": "./courses/manipulation/",
+      "lectures": 10,
+      "lecturesLabel": "10 章",
+      "progress": 100,
+      "progressLabel": "10 / 10",
+      "status": "done",
+      "statusLabel": "🎉 完结"
+    },
+    {
+      "id": "visual-slam",
+      "track": "learning",
+      "num": "Course 08",
+      "label": "视觉SLAM理论与实践",
+      "tag": "Course 08 · SLAM",
+      "title": "视觉SLAM理论与实践 · 基础篇",
+      "desc": "高翔（《视觉SLAM十四讲》作者）主讲：8 讲 15.1 小时全转写。预备知识 → 三维刚体运动 → 李群李代数 → 相机模型与非线性优化（高斯牛顿/LM/Ceres）→ 特征点法视觉里程计（ORB、对极几何、PnP、ICP、三角化）→ 后端优化两讲（BA、Schur 补与边缘化、g2o）→ 回环检测（词袋 BoW、DBoW3）。含 Final Project 三选题、PA1-PA7 作业原题清单与符号公式速查附录。65 张课件截图 + 9 个可视化动图。",
+      "url": "./courses/visual-slam/",
+      "lectures": 10,
+      "lecturesLabel": "10 页",
+      "progress": 100,
+      "progressLabel": "10 / 10",
+      "status": "done",
+      "statusLabel": "🎉 完结"
+    },
+    {
+      "id": "optimization",
+      "track": "math",
+      "num": "Course 09",
+      "label": "机器人中的数值优化",
+      "tag": "Course 09 · 数学基础",
+      "title": "机器人中的数值优化 · EI75",
+      "desc": "深蓝学院数值优化课（EI75）：凸集与凸性判定 → 无约束优化（梯度法 / 阻尼牛顿 / BFGS / L-BFGS 拟牛顿家族 / 共轭梯度）→ 约束优化（LP/QP 分类、Seidel 算法、KKT / PHR 增广拉格朗日、锥扩展）→ 机器人应用三连（控制分配 / 碰撞距离 / NMPC / 时间最优路径参数化）→ 进阶（平滑技术 / 伴随敏感性 / 线性求解器 / 软件生态）+ 大作业。全字幕转写整理，配课件截图与可视化动图。",
+      "url": "./courses/optimization/",
+      "lectures": 8,
+      "lecturesLabel": "8 页",
+      "progress": 100,
+      "progressLabel": "8 / 8",
+      "status": "done",
+      "statusLabel": "🎉 完结"
+    }
+  ]
+}

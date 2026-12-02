@@ -1,0 +1,2168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>视觉语言导航 VLN · 理论与实践 · 打印版 · 智行学园</title>
+<link rel="stylesheet" href="../../_shared/style.css">
+<link rel="icon" href="data:,">
+<style>
+  figure.p-img { margin:16px 0; max-width:880px; page-break-inside: avoid; }
+  figure.p-img img { width:100%; border:1px solid var(--rule); border-radius:8px; background:#fff; }
+  figure.p-img figcaption { font-size:0.85rem; color:var(--muted); margin-top:8px; line-height:1.6; }
+  pre.code { background:var(--bg2); border:1px solid var(--rule); border-radius:8px; padding:12px 16px; font-size:0.85rem; line-height:1.7; overflow-x:auto; }
+  pre.code code { font-family: ui-monospace, monospace; color:var(--fg); }
+
+@media print {
+  .crumb, .side-toc, .chapter-nav, .demo-bar, nav.toc { display: none !important; }
+  .formula-box { page-break-inside: avoid; }
+  img { max-width: 100% !important; }
+  h2, h3 { page-break-after: avoid; }
+}
+</style>
+</head>
+<body class="has-math">
+<header class="hero"><div class="container"><div class="kicker">01 · 视觉语言导航 VLN</div><h1>具身智能与视觉语言导航概论：让智能体"听懂人话"再走路</h1><p class="sub">全课程的开篇。先立住两个概念：<strong>具身智能（Embodied AI）</strong>强调"身体与环境交互中学习"，而 <strong>VLN</strong> 是它的下半身——智能体听一句自然语言指令，在 3D 环境里融合视觉与语言自主导航。本章沿三条线铺开全课地图：<strong>方法线</strong>（Seq2Seq → 注意力/Speaker-Follower/强化学习 → Transformer 与预训练 → 图结构与多智能体）、<strong>数据线</strong>（R2R → RxR / REVERIE / CVDN / VLN-CE）、<strong>评价线</strong>（SR / NE / SPL / OSR 与 Seen-Unseen 评测协议）。看完本章，后续七章的每一块拼图都有了坐标。</p><div class="badges"><span class="badge">具身智能 = 感知·推理·行动</span><span class="badge">指令 → 路点 / 动作</span><span class="badge">SPL：成功率 × 路径效率</span><span class="badge">Seq2Seq → LLM 演化全图</span></div></div></header>
+<main class="container has-math"><section>
+
+
+<!-- ============ ① 具身智能 ============ -->
+<section id="sec1">
+  <div class="sec-head"><span class="sec-num">01</span><h2>什么是具身智能（Embodied AI）</h2></div>
+
+  <p><strong>具身智能（Embodied AI）</strong>是指研究能够<strong>感知、推理和行动</strong>以与物理世界交互的智能体——它通过<strong>身体与环境的交互</strong>来学习和理解世界。讲师开篇第一句就把 boundary 画清楚：它不同于传统 AI——传统 AI 做的是<strong>符号推理</strong>或<strong>数据模式识别</strong>（看图片打标签、下棋、对话），而具身智能更强调<strong>物理存在和交互</strong>：智能体有一个"身体"，得自己看、自己走、自己试错。典型载体：机器人、自动驾驶汽车、虚拟智能体（仿真环境里的 agent）。</p>
+
+  <figure class="p-img">
+    <img src="./vl01-intro/assets/vl01-embodied.png" alt="什么是 Embodied AI" loading="lazy">
+    <figcaption>课件原页：具身智能的定义三要素——感知、推理、行动，并通过身体与环境的交互来学习和理解。</figcaption>
+  </figure>
+
+  <h3><span class="h3-tick">▸</span>为什么现在要做具身智能</h3>
+  <div class="pt-list">
+    <span><strong>真实世界是 3D 的、复杂的</strong>：感知、操纵、导航这些真实场景任务，抽象成"平面像素 + 标签"就丢失了最关键的空间结构</span>
+    <span><strong>通向通用智能（AGI）的关键一步</strong>：智能必须在"行动—反馈—修正"的闭环里长出来，而不是只靠静态数据集</span>
+    <span><strong>应用前景广泛</strong>：机器人、智能家居、虚拟助手、灾难救援——身体一旦有了，"大脑"的需求立刻兑现</span>
+    <span><strong>试错学习</strong>：与环境互动获得反馈，从而不断改进策略——这是学习范式（第四章）的伏笔</span>
+  </div>
+
+  <div class="callout deeper">
+    <div class="co-title">💡 深入理解：上半身与下半身</div>
+    <p>讲师给了一个贯穿全课的比喻：具身智能的任务可以拆成<strong>上半身</strong>（manipulation，机械臂抓取操作）与<strong>下半身</strong>（navigation，移动导航）。如果具身智能是"把人放进机器"，那导航起码占了一半的任务量——你得先走到冰箱前，才轮到伸手拿可乐。本课程（以及本站）聚焦下半身，站内另一门"机械臂抓取与操作"对应上半身。</p>
+  </div>
+</section>
+
+<!-- ============ ② VLN 任务定义 ============ -->
+<section id="sec2">
+  <div class="sec-head"><span class="sec-num">02</span><h2>VLN 任务定义与关键挑战</h2></div>
+
+  <p><strong>视觉语言导航（Vision-and-Language Navigation, VLN）</strong>是具身智能的子领域：智能体根据<strong>自然语言指令</strong>，在真实 3D 环境中融合<strong>视觉感知</strong>与<strong>语言理解</strong>进行自主导航与决策。它在一个任务里同时压上了具身智能的三根支柱：感知（看世界）、推理（读懂指令并规划）、行动（移动）。</p>
+
+  <figure class="p-img">
+    <img src="./vl01-intro/assets/vl01-task.png" alt="VLN 任务定义：输入与输出" loading="lazy">
+    <figcaption>课件原页：VLN 的输入输出。输入 = 视觉观测（全景图像 / 视频流）+ 自然语言指令；输出 = 一系列动作 / 路点。</figcaption>
+  </figure>
+
+  <p>把输入输出写成"签名"更清楚：</p>
+  <div class="formula-box">$$\text{VLN}:\;(\;\text{指令}\;W,\;\text{视觉观测序列}\;O_{1:t}\;) \;\longmapsto\; (\;a_t \;\text{或}\; \text{路点序列}\;\tau\;)$$
+    <div class="f-cap">指令 W（"走到楼梯口，左转，穿过走廊，在红色沙发旁停下"）+ 观测 O，输出离散动作 $a_t$ 或路点序列 τ</div>
+  </div>
+
+  <p>输出的形态取决于<strong>动作空间</strong>，这决定了后续几乎所有模型的设计（第三章、第七章会反复回来）：</p>
+  <div class="pt-list">
+    <span><strong>离散动作</strong>：环境预先离散化成视角图（viewpoint graph），每步从相邻节点中选一个（前进 / 左转 30° / 右转 30° / 停止）——R2R 等室内数据集的设定</span>
+    <span><strong>连续控制</strong>：直接输出线速度 $v$ 与角速度 $\omega$，环境是连续的——VLN-CE（Continuous Environments）与空中 VLN（第七章）的设定</span>
+  </div>
+
+  <h3><span class="h3-tick">▸</span>为什么值得单独研究 VLN</h3>
+  <div class="pt-list">
+    <span><strong>自然语言</strong>是人与人之间最自然的交流方式——"帮我到厨房拿个勺子"不需要写 API</span>
+    <span><strong>复杂导航任务</strong>需要真正的<strong>空间推理</strong>能力，不是关键词匹配</span>
+    <span><strong>多模态融合</strong>：必须把视觉信息和语言指令对齐起来用，缺一不可</span>
+    <span><strong>垫脚石</strong>：VLN 是迈向通用具身智能的关键一步，也是"空间智能"的必要组成</span>
+  </div>
+
+  <h3><span class="h3-tick">▸</span>六大关键挑战</h3>
+  <figure class="p-img">
+    <img src="./vl01-intro/assets/vl01-challenges.png" alt="VLN 的关键挑战" loading="lazy">
+    <figcaption>课件原页：VLN 的六个关键挑战——后面每一章的模型设计，都是在回应其中一条或几条。</figcaption>
+  </figure>
+  <table class="steps">
+    <thead><tr><th>挑战</th><th>具体含义</th><th>由哪些章节回应</th></tr></thead>
+    <tbody>
+      <tr><td>感知模糊</td><td>视觉信息可能不完整或含糊（光照、遮挡、相似房间）</td><td>第三章视觉编码、第五章预训练</td></tr>
+      <tr><td>语言模糊</td><td>指令不精确、有歧义、含隐含信息（"那个桌子旁边"）</td><td>第三章语言编码、第六章 LLM</td></tr>
+      <tr><td>泛化能力</td><td>要在<strong>没见过</strong>的环境里照样工作</td><td>第五章预训练、第六章 LLM 零样本</td></tr>
+      <tr><td>长程规划</td><td>跨多个房间、几十步的复杂行动序列</td><td>第三章记忆机制、第五章图结构</td></tr>
+      <tr><td>指令遵循</td><td>准确理解并执行指令的<strong>每个部分</strong>，不遗漏不跳步——讲师举的例子：用户说"不要路过我女儿的房间"，是出于<strong>隐私</strong>的指令约束，走最短路反而违背意图</td><td>第三章跨模态注意力、第四章学习范式</td></tr>
+      <tr><td>记忆与推理</td><td>记住已探索的区域和指令进度，避免重复探索</td><td>第三章 VLN-BERT 的 CLS 历史、图记忆</td></tr>
+    </tbody>
+  </table>
+
+  <figure class="demo">
+    <figure class="p-img"><img src="./vl01-intro/assets/demo-shots/svg-loop.png" alt="动图 svg-loop" loading="lazy"><figcaption>动图 svg-loop（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+    <figcaption>动图 1 · VLN 任务闭环：语言与视觉在"决策"处汇合，动作改变环境，循环往复</figcaption>
+  </figure>
+</section>
+
+<!-- ============ ③ 前置基础 ============ -->
+<section id="sec3">
+  <div class="sec-head"><span class="sec-num">03</span><h2>前置基础：智能体如何"看"世界、"读"指令</h2></div>
+
+  <p>VLN 智能体的两输入（视觉 + 语言）恰好对应 CV 与 NLP 两大技术栈。本节把全课会用到的最小集合一次讲清——之后章节出现这些名词时不再解释。</p>
+
+  <h3><span class="h3-tick">▸</span>计算机视觉：智能体如何"看"世界</h3>
+  <figure class="p-img">
+    <img src="./vl01-intro/assets/vl01-cv.png" alt="VLN 中的计算机视觉" loading="lazy">
+    <figcaption>课件原页：VLN 中智能体"看"世界的三种粒度——识别、检测、分割。</figcaption>
+  </figure>
+  <div class="pt-list">
+    <span><strong>图像识别（回答"这是什么"）</strong>：对整图做宏观归类——"这是一间客厅"。粒度最粗。视觉是智能体的<strong>"眼睛"</strong>：理解质量直接决定语言理解与动作规划的性能上限</span>
+    <span><strong>目标检测（回答"在哪里"）</strong>：定位物体类别实例并画出边界框——"椅子在左前方 2 米"。YOLO / Faster R-CNN 系列</span>
+    <span><strong>语义分割（回答"每个像素是什么"）</strong>：对每个像素分类，划定<strong>可通行区域</strong>与障碍物——VLN 里直接决定"哪里能走"。粒度最细。讲师的例子：要拿的可乐可能是玻璃瓶、易拉罐或塑料瓶——分割要能认出"同一物体的各种形态"</span>
+    <span><strong>深度估计</strong>：补充 RGB 缺失的几何信息，RGB-D 输入是后面 waypoint predictor（第⑤节）的原材料</span>
+  </div>
+
+  <h3><span class="h3-tick">▸</span>自然语言处理：智能体如何"读懂"指令</h3>
+  <figure class="p-img">
+    <img src="./vl01-intro/assets/vl01-nlp.png" alt="VLN 中的自然语言处理三件套" loading="lazy">
+    <figcaption>课件原页：NLP 三件套——词嵌入、序列建模、注意力机制，对应"把词变向量 → 把向量变语义 → 动态聚焦"。</figcaption>
+  </figure>
+
+  <p><strong>词嵌入（Word Embeddings）</strong>：把离散的词语符号映射为连续的、能表达语义的低维稠密向量（典型 300 维），向量间的数学关系对应词语间的逻辑关系。最经典的例子：$$\text{king} - \text{man} + \text{woman} \approx \text{queen}$$ 在 VLN 中，词嵌入是语言理解的起点，为后续编码完整、富含上下文的导航指令提供输入。</p>
+
+  <p><strong>序列建模（RNN / LSTM）</strong>：指令是有顺序的，历史是相关的。循环网络通过传递"记忆单元"（隐状态 $h_t$）处理序列信息：按顺序读取指令中每个词的嵌入，逐步压缩为一个能代表完整意图的指令向量。同样的机制还能整合智能体过去的行为与观测序列 $(a_{t-1}, o_{t-1}, \dots)$，形成动态的"状态"认知，为当前决策提供依据——这是早期 Seq2Seq 架构（第④节）的核心积木。</p>
+
+  <p><strong>注意力机制</strong>：让模型在处理多模态信息时，能<strong>动态聚焦</strong>于与当前决策最相关的部分——指令中的特定词（"左转"）与视觉画面中的特定区域（走廊口）建立强关联。</p>
+
+  <h3><span class="h3-tick">▸</span>Transformer：多模态融合的主流骨干</h3>
+  <figure class="p-img">
+    <img src="./vl01-intro/assets/vl01-transformer.png" alt="Transformer 模型架构" loading="lazy">
+    <figcaption>课件原页：Transformer 以自注意力为核心，动态计算输入信息的重要性权重、忽略无关噪音，已成为融合语言、视觉、历史等多模态信息的统一骨干网络；在 VLN 中可精准建立指令特定词语（"红色沙发"）与画面特定像素区域之间的对应关系。</figcaption>
+  </figure>
+  <p>Transformer 用自注意力（$Q/K/V$ 三矩阵）取代循环结构：序列中任意两个位置直接建立关联，长距离依赖不再需要"一步步传记忆"；并行计算让大模型训练成为可能。对 VLN 的意义在后两节展开：<strong>它让"指令中的词 × 画面中的区域"可以两两直接算关联度</strong>，从此跨模态融合从"手工设计的三种注意力"变成"统一的自注意力"——这是早期方法与高级方法的分水岭。</p>
+</section>
+
+<!-- ============ ④ 早期方法 ============ -->
+<section id="sec4">
+  <div class="sec-head"><span class="sec-num">04</span><h2>VLN 架构的早期方法：Seq2Seq、注意力三件套与强化学习</h2></div>
+
+  <figure class="p-img">
+    <img src="./vl01-intro/assets/vl01-components.png" alt="VLN 模型概述" loading="lazy">
+    <figcaption>课件原页：VLN 模型全景——核心组件（视觉编码 / 语言编码 / 融合决策 / 执行策略）× 学习范式（模仿 / 强化 / 混合）× 架构演化（Seq2Seq → Graph → 预训练 VLN-BERT）。</figcaption>
+  </figure>
+
+  <h3><span class="h3-tick">▸</span>Seq2Seq：第一个端到端 VLN 模型</h3>
+  <figure class="p-img">
+    <img src="./vl01-intro/assets/vl01-seq2seq.png" alt="Seq2Seq VLN 模型" loading="lazy">
+    <figcaption>课件原页：Seq2Seq 三件套——ResNet50 提视觉特征、LSTM/GRU 编指令、GRU 解码动作序列。</figcaption>
+  </figure>
+  <p>Seq2Seq 模型直接将<strong>序列到序列的映射利用于导航任务</strong>，采用 encoder-decoder 结构：<strong>视觉编码器</strong>用 ResNet50（ImageNet 预训练）从当前视角提取视觉特征；<strong>语言编码器</strong>用 LSTM 或 GRU 把指令编码成向量；<strong>解码器</strong>用另一个 GRU 逐步生成动作序列。整条链路<strong>端到端训练</strong>：给定指令和当前视角，直接输出动作。它奠定了"三大组件"的骨架，但把指令压成一个固定向量、再靠 GRU 一路走到底的做法，很快在长指令上暴露短板——注意力机制由此登场。</p>
+
+  <h3><span class="h3-tick">▸</span>注意力三件套：视觉 / 语言 / 跨模态</h3>
+  <table class="steps">
+    <thead><tr><th>注意力</th><th>回答的问题</th><th>典型做法</th></tr></thead>
+    <tbody>
+      <tr><td>视觉注意力</td><td>画面里<strong>哪些区域</strong>与当前决策相关？</td><td>动态加权视觉特征区域，忽略无关干扰</td></tr>
+      <tr><td>语言注意力</td><td>指令中<strong>哪些词</strong>与当前这一步相关？</td><td>解码每一步自动"回眺"指令的不同部分，处理长指令与多步骤任务</td></tr>
+      <tr><td>跨模态注意力</td><td>视觉与语言<strong>如何互相影响</strong>？</td><td>允许两个模态互相加权、共同决定动作，逐步实现对环境的动态及语义理解</td></tr>
+    </tbody>
+  </table>
+
+  <figure class="p-img">
+    <img src="./vl01-intro/assets/vl01-cma.png" alt="CMA 跨模态注意力模型" loading="lazy">
+    <figcaption>课件原页：CMA 模型——双流 ResNet50（Depth·PointNav / RGB·ImageNet）+ Bi-LSTM 指令编码，Instruction Attention 与 Visual Attention 汇入 GRU 输出动作 $a_t$。</figcaption>
+  </figure>
+
+  <h3><span class="h3-tick">▸</span>Speaker-Follower：用数据增强缓解标注稀缺</h3>
+  <figure class="p-img">
+    <img src="./vl01-intro/assets/vl01-speaker.png" alt="Speaker-Follower 模型" loading="lazy">
+    <figcaption>课件原页：Speaker 沿路径生成指令，Follower 按指令执行——闭环合成新数据，反过来提升 Follower。</figcaption>
+  </figure>
+  <p>VLN 的一个现实困难是<strong>人工标注的指令-路径对太少</strong>（人去逐条写指令又贵又慢）。Speaker-Follower 的思路是<strong>数据增强（data augmentation）</strong>：训练一个 <strong>Speaker</strong> 模型——给它一条路径（一串视角），它生成一条描述该路径的指令；再把"合成指令 + 原路径"作为新训练样本喂给 <strong>Follower</strong>（即导航模型）。这种闭环合成能生成大量新样本，显著提升 Follower 在未见环境上的表现——"用模型生成数据来训练模型"的思想，在今天的 LLM 时代被反复重现（第六章）。</p>
+
+  <h3><span class="h3-tick">▸</span>强化学习登场与稀疏奖励难题</h3>
+  <figure class="p-img">
+    <img src="./vl01-intro/assets/vl01-rl.png" alt="强化学习在 VLN 中的应用" loading="lazy">
+    <figcaption>课件原页：VLN 本质是序贯决策（MDP）——智能体根据当前状态做动作，转移到新状态并获得奖励，通过试错学习最优策略。</figcaption>
+  </figure>
+  <p>模仿学习只会"复现专家"，而导航天然是<strong>序贯决策问题</strong>：智能体在状态 $s_t$ 执行动作 $a_t$，环境转移到 $s_{t+1}$ 并返回奖励 $r_t$，目标是学一个最大化累计回报的策略 $\pi$。讲师还强调：由于下一个状态在动作执行之前永远是未知的，VLN 严格来说是一个<strong>部分可观测 MDP（POMDP）</strong>。强化学习让智能体<strong>通过与环境的反复交互试错</strong>来学习，而不只是模仿示范。</p>
+
+  <p>但导航的奖励天然<strong>稀疏</strong>：只有整条轨迹走到终点才有"成功"信号，中间几步对不对没人告诉你。这带来两个后果——学习效率低下，以及 <strong>credit assignment（信用分配）问题</strong>：最终的成功或失败，该如何正确分配到几十步前的具体动作上？缓解方法：把成功/进度奖励整形得更密、利用关键地标信息与评估指标构造辅助信号、引入自然语言反馈、用模仿学习先预训练再 RL 微调、好奇心驱动的探索等。一个代表性方案是 RCM（Reconstructed Confidence Matching）：除任务完成的外在奖励（extrinsic reward）外，再引入<strong>内在奖励（intrinsic reward）</strong>——用"指令与轨迹的匹配度"当奖励信号，让"走得符合指令"这件事本身就有分。</p>
+
+  <div class="callout deeper">
+    <div class="co-title">📐 与站内课程的坐标</div>
+    <p>MDP、奖励、credit assignment 这套语言与<strong> Course 04 深蓝课第七章（MDP 决策）</strong>完全同构——那边是自动驾驶的换道决策，这边是室内导航，同一个数学骨架；稀疏奖励与奖励整形在强化学习教材里是通用难题，第四章我们还会在 VLN 场景里再遇到它（并看到 IL 与 RL 混合的主流配方）。</p>
+  </div>
+</section>
+
+<!-- ============ ⑤ 高级方法 ============ -->
+<section id="sec5">
+  <div class="sec-head"><span class="sec-num">05</span><h2>VLN 架构的高级方法：Transformer、预训练、记忆与图结构</h2></div>
+
+  <figure class="p-img">
+    <img src="./vl01-intro/assets/vl01-transformer-vln.png" alt="基于 Transformer 的 VLN 模型" loading="lazy">
+    <figcaption>课件原页：Transformer 进入 VLN——从 encoder-decoder 转向 encoder-encoder，指令 token 与视觉 token 拼在一起过 Cross-Modal Encoder，动作头（Action Predictor）直接输出动作分布。</figcaption>
+  </figure>
+
+  <p><strong>Transformer-based VLN</strong>：Transformer 强大的序列建模与注意力机制，正好处理<strong>长指令、长视觉序列、复杂跨模态交互</strong>。结构上从"编码-解码"变为"编码-编码"（encoder-encoder）：语言 token 与视觉 token 一同进入多模态 Transformer 交互，最后由动作预测头输出决策。</p>
+
+  <p><strong>预训练（Pre-training）</strong>：有了 Transformer，就可以把 NLP/CV 里成熟的大规模预训练搬进 VLN——先在海量<strong>图文数据</strong>（不限于导航数据）上学习通用视觉-语言表示（掩码语言建模 MLM、图像-文本匹配 ITM、对比学习等），再到导航数据上做 VLN 预训练，最后在 R2R 等下游数据集上微调（fine-tuning）。两个预训练阶段不必都做：VL 预训练已有大量现成工作可直接继承。</p>
+
+  <figure class="p-img">
+    <img src="./vl01-intro/assets/vl01-vlnbert.png" alt="VLN-BERT 架构" loading="lazy">
+    <figcaption>课件原页：VLN-BERT（Recurrent VLN-BERT）——把 CLS token 当作"历史载体"逐步传递，让 Transformer 能处理部分可观察的序贯任务。</figcaption>
+  </figure>
+
+  <p><strong>VLN-BERT（Recurrent VLN-BERT）</strong>：把 BERT 的预训练范式扩展到 VLN 领域，要解决一个关键矛盾——Transformer 天生处理"一次性给全"的序列，而 VLN 是<strong>部分可观察的序贯任务</strong>，"我过去怎么走的、怎么想的"这些历史状态在 encoder-encoder 结构里没有位置。提出的技巧非常漂亮：<strong>把 CLS token 当作历史信息的载体</strong>——当前这步的 Transformer 输出中，CLS 吸收了本步的语言、视觉与动作信息，作为 <span class="mono">state</span> 传入下一步的 Transformer，一路滚动下去（最初的 state 由指令编码产生）。语言走自己的 self-attention、视觉-语言走 cross-attention，动作预测头给出决策。这一个 trick 让 Transformer 从此能在 VLN 里"记历史"，成为后续大量工作的基座（第三章展开）。</p>
+
+  <p><strong>CLIP-based VLN</strong>：把 CLIP（大规模 vision-language 预训练模型）的特征继承到 VLN 模型中做视觉-语言对齐——VLN 本质上也是视觉语言对齐任务，CLIP 预训练学到的"词 ↔ 画面区域"对应关系可以直接复用。它与 VLN-BERT 并列为"预训练进 VLN"的两大流派：后者走 BERT 式任务特化，前者走 CLIP 式通用对齐。</p>
+
+  <p>这些高级架构的收益有多大？讲师给了一组性能刻度：没有 Transformer 之前，R2R 上 SR 大约只有 <strong>百分之三四十</strong>；Transformer + 预训练时代跃升到 <strong>80% 左右</strong>——代表方法如 HAMT（82%）、作者自家的方法（81%）。这是"架构换代"最直观的注脚。</p>
+
+  <h3><span class="h3-tick">▸</span>分层导航：把连续问题变回"选择题"</h3>
+  <figure class="p-img">
+    <img src="./vl01-intro/assets/vl01-waypoint.png" alt="分层导航与 Waypoint Predictor" loading="lazy">
+    <figcaption>课件原页：Waypoint predictor——12 视角 RGB-D 输入，Transformer 输出极坐标热力图（0.25–3 m × 0–360°），从中采样候选路点；与指令无关，纯看环境哪里可走。</figcaption>
+  </figure>
+  <p><strong>分层导航（Hierarchical Navigation）</strong>把任务拆成两层：<strong>高层 waypoint predictor</strong> 预测"可以从哪里走"——输出以极坐标表示的热力图（横轴距离 0.25 m 到 3 m，纵轴角度 0–360°），选出候选路点；<strong>低层 navigator</strong> 执行细粒度动作（或低层控制器）真正"走"到选中的路点。关键设计是：<strong>waypoint prediction 与指令无关，完全由环境几何决定</strong>——先解决"哪里能走"，再用指令回答"该走哪"。这一招把连续环境里的导航变成"从候选路点中选一个"的离散选择题，大幅降低学习难度、提高长程规划能力，是 VLN-CE（连续环境）上的主流范式。</p>
+
+  <h3><span class="h3-tick">▸</span>记忆机制：CLS 之外的三条路线</h3>
+  <p>VLN 是长序列任务：智能体必须<strong>记住已探索的区域、指令的进度、历史的行动</strong>，才能避免重复探索、提高效率、遵循长指令。除了上面 VLN-BERT 的 CLS 滚动（简单易实现），还有两条路线：</p>
+  <div class="pt-list">
+    <span><strong>图像记忆</strong>：把走过的每个视角图像全部存下来，送入递归视觉 Transformer 统一编码——显式保留最原始的视觉历史，便于检索和推理；代价是信息量大、模型大，长指令导航时存储开销急剧膨胀</span>
+    <span><strong>地图记忆</strong>：把历史压缩进地图——<strong>拓扑地图</strong>（节点+边）或 <strong>grid 方格地图</strong>，储存走过哪些节点、连过哪些边。显式表示历史、便于检索，还天然避免"存一堆积帧"。DUET 等后来的主流方法都走这条路（第三章展开）</span>
+  </div>
+
+  <h3><span class="h3-tick">▸</span>图结构导航：环境即图，导航即图上推理</h3>
+  <figure class="p-img">
+    <img src="./vl01-intro/assets/vl01-graph.png" alt="基于图结构的导航策略" loading="lazy">
+    <figcaption>课件原页：基于图结构的导航策略——观测在图中动态建图（Topological Mapping），再在图上做全局动作规划（coarse-scale + fine-scale encoding + dynamic fusion → 最短路径规划）。</figcaption>
+  </figure>
+  <p>把环境建模为<strong>图</strong>：节点 = 可导航点（一个全景视角的位置），边 = 相邻节点间可直接到达；<strong>节点特征</strong>装视觉特征与语义信息，<strong>边特征</strong>装距离与相对方向。导航过程就是"边走边建图"：每到一个新位置采样环境、预测路点、把新节点挂进图里——历史信息就保存在这张不断生长的图中，后续决策只需要<strong>在图上检索</strong>（我刚才哪个节点连着它？），而不是重新处理全部原始观测。全局规划则通过 coarse-scale encoding（宏观图结构）+ fine-scale encoding（节点细节）+ dynamic fusion 融合，再配合最短路径规划，实现对<strong>长指令和复杂空间结构的精确理解与执行</strong>。</p>
+
+  <h3><span class="h3-tick">▸</span>多智能体协作：DiscussNav 与"无需训练"的路线</h3>
+  <figure class="p-img">
+    <img src="./vl01-intro/assets/vl01-discussnav.png" alt="VLN 中的多智能体协作" loading="lazy">
+    <figcaption>课件原页：DiscussNav——指令分析专家、视觉感知专家、进度估计专家、决策修正专家组成"讨论组"，多轮协作决定下一步。</figcaption>
+  </figure>
+  <p>最新的方向是<strong>多智能体协作</strong>：代表工作 DiscussNav 用多个 VLM expert agent 组成讨论组——<strong>指令分析专家</strong>（拆解指令要求）、<strong>视觉感知专家</strong>（描述眼前场景）、<strong>进度估计专家</strong>（判断完成度）、<strong>决策修正专家</strong>（检验并修正结论），多步骤协作共同解读人类指令并引导机器人移动。它的特别之处：<strong>不需要训练</strong>，完全依赖大模型本身的推理与引导能力——顺带缓解了导航训练数据稀缺的老问题。这是第六章"LLM 作为认知核心"的预演。</p>
+
+  <figure class="demo">
+    <figure class="p-img"><img src="./vl01-intro/assets/demo-shots/svg-evo.png" alt="动图 svg-evo" loading="lazy"><figcaption>动图 svg-evo（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+    <figcaption>动图 2 · VLN 架构演化时间线（2018–2025）：本章方法史的浓缩地图</figcaption>
+  </figure>
+</section>
+
+<!-- ============ ⑥ 数据集与指标 ============ -->
+<section id="sec6">
+  <div class="sec-head"><span class="sec-num">06</span><h2>数据集与评估指标</h2></div>
+
+  <figure class="p-img">
+    <img src="./vl01-intro/assets/vl01-datasets.png" alt="VLN 数据集概述" loading="lazy">
+    <figcaption>课件原页：VLN 数据集全景——2018 年 R2R 定下任务起点，此后每个新数据集都在弥补前者的不足。</figcaption>
+  </figure>
+
+  <p>VLN 作为领域成型于 <strong>2018 年的 R2R（Room-to-Room）</strong>：给一条指令，机器人从一个房间走到另一个房间。此后的发展脉络是一条"补短板"的链条：R2R 指令短、路径短 → <strong>RxR</strong> 把路径和指令拉长并引入多语言 → <strong>REVERIE</strong> 改任务定义（不给逐步指令，只给远程目标"去冰箱拿瓶可乐"）→ <strong>CVDN</strong> 引入对话式交互 → <strong>VLN-CE</strong> 把离散环境换成连续环境 → SOON、ALFRED 等继续扩展。每一个新数据集的出现，都是为了弥补前面数据的不足，推动 AI agent 从<strong>简单的指令执行者</strong>向<strong>能在多变环境中深度理解、交互和规划的通用导航智能体</strong>演变。</p>
+
+  <figure class="p-img">
+    <img src="./vl01-intro/assets/vl01-r2r.png" alt="R2R 数据集" loading="lazy">
+    <figcaption>课件原页：R2R 档案卡——基于 Matterport3D 的 90+ 室内场景；每条路径有 3 条人工标注的指令。注意：课件此处写作"约 21,500 条路径"，系笔误——21,500 是<strong>指令</strong>总数（约 7,200 条路径 × 3 条指令），上方表格的口径以指令数为准。</figcaption>
+  </figure>
+
+  <table class="steps">
+    <thead><tr><th>数据集</th><th>环境</th><th>特点 / 数据</th><th>主要挑战</th></tr></thead>
+    <tbody>
+      <tr><td><span class="mono">R2R</span>（2018）</td><td>Matterport3D 室内（90+ 场景）</td><td>最早最常用；约 7,200 条路径 × 3 条人工指令；离散视角图</td><td>离散化室内环境下的指令跟随</td></tr>
+      <tr><td><span class="mono">RxR</span></td><td>与 R2R 相同</td><td>R2R 扩展：路径更长、指令更长；英语 / 印地语 / 泰卢固语等多语言</td><td>跨语言导航、多语言理解</td></tr>
+      <tr><td><span class="mono">Touchdown</span></td><td>Google 街景（室外）</td><td>把 R2R 式任务搬到室外；粗粒度地标导航 + 细粒度定位双任务</td><td>真实世界图像复杂性、地标识别</td></tr>
+      <tr><td><span class="mono">CVDN</span></td><td>MP3D 室内</td><td>对话式导航：人在环路中不断更新指令（"迷路了，接下来该怎么办？"）</td><td>多轮交互、指代理解</td></tr>
+      <tr><td><span class="mono">REVERIE</span></td><td>MP3D 室内</td><td>远程目标指定："去厨房拿个勺子"——目标定位 + 导航一体化</td><td>目标级指令的具身定位（grounding）</td></tr>
+      <tr><td><span class="mono">SOON</span></td><td>MP3D 室内</td><td>语义目标导向：用语义描述限定目标物体</td><td>语义推理定位</td></tr>
+      <tr><td><span class="mono">VLN-CE</span></td><td>Habitat 连续环境</td><td>把 R2R 指令放进连续环境：直接输出线速度 / 角速度</td><td>连续控制、碰撞、低层执行</td></tr>
+      <tr><td><span class="mono">ALFRED</span></td><td>AI2-THOR 仿真</td><td>多步骤任务，导航 + 物体交互（拿起、放进）</td><td>长程任务分解、操作与导航耦合</td></tr>
+    </tbody>
+  </table>
+
+  <h3><span class="h3-tick">▸</span>五个评估指标</h3>
+  <p>给定一条轨迹，如何给智能体打分？五个指标各管一面（公式记号：$l$ 为评价轨迹，$p$ 为预测轨迹，$d(\cdot,\cdot)$ 为最短路径距离）：</p>
+
+  <div class="formula-box">$$\text{SR} = \frac{\text{成功完成的任务数量}}{\text{任务总数量}}$$
+    <div class="f-cap">成功率 Success Rate：最终停驻位置与目标位置距离小于阈值（通常 3 m）即算成功。只看"到没到"，不看走了多少冤枉路</div>
+  </div>
+
+  <div class="formula-box">$$\text{NE} = d\big(\text{Agent 最终停驻位置},\ \text{目标位置}\big)$$
+    <div class="f-cap">导航误差 Navigation Error：离目标还有多远，越小越好。SR 只画了一个"成功半径圈"，NE 补充"圈内的精确度"</div>
+  </div>
+
+  <div class="formula-box">$$\text{SPL} = \frac{1}{N}\sum_{i=1}^{N} S_i \,\frac{l_i}{\max\big(p_i,\; l_i\big)}$$
+    <div class="f-cap">成功加权路径长度：$S_i$ 是否成功（失败即 0），$l_i$ 为起点到终点最短路径长度，$p_i$ 为实际行走长度。走得越接近理论最短路、得分越高——<strong>VLN 最核心的指标</strong></div>
+  </div>
+
+  <div class="formula-box">$$\text{TL} = \sum_{i=1}^{n} d\big(p_i,\; p_{i+1}\big)$$
+    <div class="f-cap">轨迹长度 Trajectory Length：实际走过的总路程。早期受关注，如今不再作为核心指标——最短路径未必是与指令最 match 的路径</div>
+  </div>
+
+  <div class="formula-box">$$\text{OSR} = \frac{1}{N}\sum_{i=1}^{N} \Big[\;\exists\, j:\; d\big(p_i^{(j)},\, \text{goal}\big) \le d_{\text{threshold}}\;\Big]$$
+    <div class="f-cap">Oracle 成功率：路径途中<strong>任何一点</strong>进入过成功半径即算（哪怕最后走丢了）。OSR 与 SR 的差值 ≈ "差在收尾停步"的那部分能力</div>
+  </div>
+
+  <div class="callout deeper">
+    <div class="co-title">💡 深入理解：SPL 为什么是最核心的指标</div>
+    <p>只看 SR 有个漏洞：智能体可以"地毯式"搜遍全屋再停在目标旁——成功率有了，轨迹一塌糊涂。SPL 在成功的前提下按 $l_i / \max(p_i, l_i)$ 惩罚冗余路径：<strong>先必须成功（$S_i=0$ 直接零分），再比谁的路径更接近理论最短</strong>。这跟自动驾驶里"规划出的轨迹要接近人类示范成本"是同一种评价哲学——不仅要做成，还要做得漂亮。</p>
+  </div>
+
+  <h3><span class="h3-tick">▸</span>评测协议：Seen / Unseen / Test 与排行榜</h3>
+  <p>同一份数据集按环境切三块，考的是不同能力：<strong>Seen</strong>——任务是新的（训练时学"拿勺子"，测试时"拿杯子"），但<strong>场景见过</strong>（张三家李四家训练，还在张三家李四家测试），考的是泛化到新路径；<strong>Unseen</strong>——环境与任务都完全没见过（别人家），考真正的泛化能力；<strong>Test</strong>——全部 unseen。validation 集分 seen / unseen 两种，而 <strong>R2R 的 test 集 ground truth 从 2018 年至今未公开</strong>——为了防止大家在测试集上过拟合，必须把模型提交到官方服务器评测，这就形成了 R2R 排行榜（leaderboard）。</p>
+<figure class="p-img"><img src="./vl01-intro/assets/demo-shots/svg-metrics.png" alt="动图 svg-metrics" loading="lazy"><figcaption>动图 svg-metrics（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+</section>
+
+<!-- ============ ⑦ 挑战与未来 ============ -->
+<section id="sec7">
+  <div class="sec-head"><span class="sec-num">07</span><h2>挑战与未来方向 · 小结</h2></div>
+
+  <p>方法与数据两条线回顾完，讲师最后从概览视角给出 VLN 的<strong>七个未来方向</strong>——每一个都直接回应第②节的挑战：</p>
+
+  <table class="steps">
+    <thead><tr><th>方向</th><th>现状痛点</th><th>可能的技术路径</th></tr></thead>
+    <tbody>
+      <tr><td>泛化到未见环境</td><td>训练环境里行云流水，换间房子就拉胯</td><td>域适应（domain adaptation）、更多 simulated / synthetic 数据、无监督 / 自监督学习</td></tr>
+      <tr><td>鲁棒性与模糊性</td><td>视觉噪声、指令歧义、环境动态变化（椅子搬来搬去、门时开时关）</td><td>不确定性建模、鲁棒学习、主动学习</td></tr>
+      <tr><td>长程规划与记忆</td><td>任务从五步涨到二三十步；序列式记历史（CLS）与存图存帧都代价高昂</td><td>更高效的记忆框架、分层规划、符号推理 + 神经网络结合</td></tr>
+      <tr><td>人机交互与可解释性</td><td>用户无法理解、无法信任 agent 的决策</td><td>可解释 AI（XAI）、交互式 / 互助式导航、让 agent 输出决策理由</td></tr>
+      <tr><td>真实世界部署</td><td>simulator 到 real world 的 sim2real gap，还有硬件限制与安全性</td><td>真实世界数据、多模态大模型、物理仿真弥合差距</td></tr>
+      <tr><td>多模态融合（超越 VLN）</td><td>目前以视觉 + 语言为主，感官单一</td><td>整合听觉（声源导航已出现）、嗅觉等多感官——"厨房有香味，跟着香味走"</td></tr>
+      <tr><td>从示范与人类反馈中学习</td><td>静态数据集学不会"人为什么这么走"</td><td>交互式模仿学习、human-in-the-loop、逆强化学习</td></tr>
+    </tbody>
+  </table>
+
+  <div class="summary-grid">
+    <div class="sum-card">
+      <div class="s-num">要点 1</div>
+      <div class="s-title">VLN 是具身智能的下半身</div>
+      <p>具身智能 = 感知 + 推理 + 行动，在身体与环境的交互中学习；manipulation 是上半身，navigation 是下半身。VLN 让智能体听自然语言指令、在 3D 环境导航，是空间智能必不可少的一环。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 2</div>
+      <div class="s-title">一个任务、两套动作空间</div>
+      <p>输入 = 指令 + 视觉观测；输出 = 离散动作（视角图选节点）或连续控制（$v,\ \omega$）。六大挑战（感知/语言模糊、泛化、长程、指令遵循、记忆）贯穿全课，每章的模型都在回应其中几条。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 3</div>
+      <div class="s-title">方法史 = 四次范式转移</div>
+      <p>Seq2Seq 端到端首创 → 注意力三件套 + Speaker-Follower 数据增强 + RL 补短板 → Transformer/预训练（VLN-BERT 的 CLS 记历史）统一范式 → 分层导航/图结构加先验 → LLM 与多智能体（DiscussNav 免训练）升级认知。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 4</div>
+      <div class="s-title">数据与评价的语言</div>
+      <p>R2R 定任务，RxR/REVERIE/CVDN/VLN-CE 逐个补短板；SR 看成败、NE 看精度、SPL 看"成功且高效"（最核心）、OSR 看途中最好成绩；Seen/Unseen/Test 划分泛化能力，test 集不公开防过拟合。</p>
+    </div>
+  </div>
+
+  <div class="callout good">
+    <div class="co-title">📝 预习与作业</div>
+    <p>本章配套 <strong>Project 1（预习资料）</strong>：Matterport3D 模拟器与 R2R 数据集上手——装环境、跑通数据加载、可视化一条"指令-路径"对，为第二章的数据集详解和第三章的模型实现打底（作业说明详见第二章"作业"一节）。预习 PDF 另推荐两篇综述打底：吴琪等《Vision-and-Language Navigation: A Survey of Tasks, Methods, and Future Directions》（T-PAMI 2022）与后续的 Foundation Models for VLN 综述（2024）。</p>
+  </div>
+
+  <div class="callout deeper">
+    <div class="co-title">📐 与站内课程的坐标</div>
+    <p>VLN 的"指令 → 路点"决策链与自动驾驶线高度同构：<strong>跨模态决策 ↔ 老王课的行为决策</strong>（都是"理解意图后选动作"）；<strong>waypoint predictor + 低层执行 ↔ Course 04 的"前端全局路径 + 后端轨迹跟踪"</strong>（先粗后细的两级规划）；<strong>SPL 的"成功且高效" ↔ 规划评价里"安全 + 紧凑"</strong>。学完本课回头看自动驾驶，会把"为什么规划要分层"看得更透。</p>
+  </div>
+
+  <h3><span class="h3-tick">▸</span>思考题</h3>
+  <ol class="pts">
+    <li>把具身智能拆成"上半身 / 下半身"的比喻里，VLN 为什么属于下半身？一条"去厨房拿可乐"的指令里，哪些部分属于导航、哪些属于操作？</li>
+    <li>Seq2Seq 把指令压成一个固定向量有什么隐患？视觉、语言、跨模态三种注意力分别缓解了它的哪个问题？</li>
+    <li>Speaker-Follower 用模型生成数据训练模型——这种合成数据在什么情况下会"帮倒忙"？（提示：speaker 生成指令的质量上限由什么决定？）</li>
+    <li>VLN-BERT 用 CLS token 携带历史，图像记忆存所有历史帧，地图记忆存拓扑图——三种记忆方案在存储量、检索难度、信息损失上各有什么取舍？</li>
+    <li>SR 和 OSR 的差值说明智能体"路过了但没停对"；SPL 低而 SR 高说明什么行为模式？分别设计一个改进思路。</li>
+    <li>为什么 test 集 ground truth 不公开、必须提交服务器评测？这种协议的代价是什么？</li>
+  </ol>
+</section>
+
+
+</section></main>
+<header class="hero"><div class="container"><div class="kicker">02 · 视觉语言导航 VLN</div><h1>VLN 数据集与任务设定：从 R2R 出发的"补短板"接力</h1><p class="sub">数据集不仅提供数据，更<strong>定义了标准化的任务</strong>。本章把 VLN 的主要数据集当作一条"补短板"的接力棒来讲：R2R 开创任务但路径短、动作"瞬移"→ VLN-CE 改成连续控制、R4R 拼出长指令 → CVDN / HANNA 引入对话与求助 → SOON 把指令细到"沙发后面的黑色落地灯"、REVERIE 干脆只给目标不给路线。每个数据集都对应一类任务、一类模型：单指令导航（Seq2Seq）、目标驱动导航（Navigator-Pointer）、对话导航（对话状态跟踪）。读完本章再看任何 VLN 论文，都能立刻定位它站在哪条接力棒上。</p><div class="badges"><span class="badge">R2R：2018 起点</span><span class="badge">离散图 ↔ 连续控制</span><span class="badge">导航 / 目标驱动 / 对话</span><span class="badge">数据集 = 任务定义</span></div></div></header>
+<main class="container has-math"><section>
+
+
+<!-- ============ ① 任务回顾与历史演进 ============ -->
+<section id="sec1">
+  <div class="sec-head"><span class="sec-num">01</span><h2>任务回顾与历史演进</h2></div>
+
+  <p>先回收第一章的伏笔。<strong>VLN 的任务签名</strong>：输入 = 周围视觉感知 + 自然语言指令（"turn right""walk through the hallway"）；输出<strong>取决于任务设定</strong>——离散任务输出"从几个可走路点里选一个"（路径点 / 离散动作 <span class="mono">go forward / turn right / stop</span>），连续任务则直接输出线速度 + 角速度这类直达机器人马达的指令。无论哪种，智能体都要从起点出发、沿指令描述的路线导航到目标位置、并<strong>主动发出停止动作</strong>。</p>
+
+  <figure class="p-img">
+    <img src="./vl02-datasets/assets/vl02-flow.png" alt="VLN 导航任务流程" loading="lazy">
+    <figcaption>课件原页：导航任务流程四步——① 智能体置于起始节点 → ② 获得自然语言指令 → ③ 导航至目标节点 → ④ 成功到达后发出"停止"动作。</figcaption>
+  </figure>
+
+  <h3><span class="h3-tick">▸</span>一条真实指令里藏着三类信息</h3>
+  <p>讲师用一条公寓导航指令拆解了指令的语言结构：<strong>"穿过门口离开房间，在走廊里右转，朝展示柜走去，在走廊尽头左转，进入房间，走过床，经过梳妆台后穿过左边的门口，在水槽前停下"</strong>——里面有<strong>动作词</strong>（穿过、右转、走、左转、进入、停）、<strong>方向词</strong>（右、左）、<strong>参照物</strong>（走廊、展示柜、床、梳妆台、门、水槽）。智能体以第一人称视角（可扩展为 360° 全景）逐步执行：起点卧室看到一扇门 → 前进穿门 → 走廊右转 → …… → 看到水槽 → 停止。语言、视觉、动作三者在每一步对齐——这就是 VLN 的日常。</p>
+
+  <h3><span class="h3-tick">▸</span>在 R2R 之前：三个时代</h3>
+  <div class="pt-list">
+    <span><strong>1960s–1990s · 基于规则的符号逻辑时代</strong>：代表 Shakey 机器人——首个能感知、推理并移动的机器人；但能力完全依赖工程师预写的符号规则，只能在高度受控的简单环境里执行任务，完全无法理解自然语言</span>
+    <span><strong>SLAM 时代</strong>：即时定位与地图构建技术成熟，机器人用概率模型在未知环境中建图并确定自身位置——空间感知的一大步，但仍然不是视觉语言导航</span>
+    <span><strong>视觉学习时代</strong>：CNN（视觉）+ Transformer/BERT（语言）+ 越来越逼真的虚拟仿真环境三者齐备，VLN 研究成为可能——2018 年 R2R 数据集发布，标志现代 VLN 研究正式开端</span>
+  </div>
+</section>
+
+<!-- ============ ② 数据集为何重要 ============ -->
+<section id="sec2">
+  <div class="sec-head"><span class="sec-num">02</span><h2>数据集为何重要 · 模拟 vs 真实</h2></div>
+
+  <figure class="p-img">
+    <img src="./vl02-datasets/assets/vl02-importance.png" alt="数据集为什么重要" loading="lazy">
+    <figcaption>课件原页：数据集的三重角色——定义问题、提供监督信号、充当公平的评估比较平台。</figcaption>
+  </figure>
+
+  <div class="pt-list">
+    <span><strong>定义问题</strong>：数据集的结构、内容和标注方式，把"想让机器人听人话走路"这种模糊愿望，转换成可量化、可学习、可解决的科学问题，并明确任务的目标与边界</span>
+    <span><strong>提供监督信号</strong>：深度模型需要大规模数据——模仿学习 / 监督学习正是靠海量"指令-路径"对学会语言与视觉的对应关系</span>
+    <span><strong>公平竞技场</strong>：统一数据 + leaderboard，才能比较不同算法优劣、跟踪领域进步、判断任务是否已被解决</span>
+  </div>
+
+  <figure class="p-img">
+    <img src="./vl02-datasets/assets/vl02-simreal.png" alt="模拟环境 vs 真实世界" loading="lazy">
+    <figcaption>课件原页：模拟环境与真实世界的优缺点对照——早期研究集中在模拟环境，机器人成熟后真实世界任务越来越多。</figcaption>
+  </figure>
+
+  <table class="steps">
+    <thead><tr><th></th><th>模拟环境（Simulation）</th><th>真实世界（Real World）</th></tr></thead>
+    <tbody>
+      <tr><td><strong>优点</strong></td><td>高效并行（大规模加速数据收集与训练）、成本低廉（无昂贵硬件与场地）、安全可控（任意试错无物理风险）、<strong>可复现性强</strong>（一模一样的环境 / 任务 / 数据）</td><td>终极考验，不存在 sim2real 问题；数据完全反映真实环境的复杂性与不确定性</td></tr>
+      <tr><td><strong>缺点</strong></td><td><strong>sim2real gap</strong>：模拟与现实差异大，模型迁移后性能下降明显</td><td>成本高（硬件 / 维护 / 人力）、速度缓慢无法并行、有设备损坏与碰撞风险、<strong>条件太多变难以复现</strong>——无法复现就无法判断哪些模块真的好</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout deeper">
+    <div class="co-title">💡 深入理解：可复现性为什么是科研的生命线</div>
+    <p>讲师举了一个很实际的场景：你在自己的机器人、自己的环境里跑出 50% 成功率，别人既没法把机器人拉到你的环境、也没法天天约测试——这个数字就无法被验证。而虚拟环境里"大家用的都是一模一样的环境、任务、数据"，谁好谁坏一目了然。这就是为什么 VLN 的主战场长期在模拟器（第八章讲真机时，会正面回答"gap 怎么补"）。</p>
+  </div>
+</section>
+
+<!-- ============ ③ R2R ============ -->
+<section id="sec3">
+  <div class="sec-head"><span class="sec-num">03</span><h2>R2R（Room-to-Room）：一切的起点</h2></div>
+
+  <figure class="p-img">
+    <img src="./vl02-datasets/assets/vl02-r2r.png" alt="R2R 的核心贡献" loading="lazy">
+    <figcaption>课件原页：R2R 发布于 2018 年，是第一个大规模、基于真实照片环境的 VLN 基准——三大核心贡献：逼真环境、高质量人工标注、标准化任务与评估。</figcaption>
+  </figure>
+
+  <h3><span class="h3-tick">▸</span>数据长什么样：导航图 + 全景视角</h3>
+  <p>R2R 基于 <strong>Matterport3D（MP3D）</strong>——用三维相机在真实房屋里扫描出的 3D 模型。数据的核心抽象是<strong>导航图（navigation graph）</strong>：图上每个蓝色节点是一个<strong>可导航点（navigable location）</strong>，机器人只允许在节点之间沿边移动，其他位置不能停留。每个节点提供 360° 全景图——站在当前节点能看到哪些相邻可导航点（每一步的"选择题"选项），以及对应的视角图像。标注员看着完整路径写指令（如 <em>"Head upstairs and walk past the piano…"</em>），智能体则要在每一步从可见的候选节点中选出符合指令的那个。</p>
+
+  <figure class="p-img">
+    <img src="./vl02-datasets/assets/vl02-r2rdata.png" alt="R2R 数据规模" loading="lazy">
+    <figcaption>课件原页：R2R 数据规模——约 7,000 条路径 × 3 条指令 ≈ 21,000 条指令；平均指令长度 29 个单词，平均路径长度 5 个节点。</figcaption>
+  </figure>
+
+  <div class="pt-list">
+    <span><strong>数据形式</strong>：每条数据 = 一条路径（节点序列）+ <strong>3 条由不同标注员编写的指令</strong>。为什么要 3 条？同一条路，有人用大件家具当参照物、有人用方向词（往前往左）、有人用距离（两米三米）——多样化指令教会模型"同一目标有许多种说法"</span>
+    <span><strong>意义一</strong>：统一研究 community 的竞技场——CV、NLP、robotics 背景的团队都能在同一基准上比拼，早期几乎所有 VLN 模型都在 R2R 上测试。讲师回忆：R2R 由他与 <strong>Peter Anderson</strong>（R2R 论文一作）共同提出</span>
+    <span><strong>意义二</strong>：证明了在真实照片环境中做视觉语言导航完全可行</span>
+    <span><strong>评估协议</strong>：统一的训练 / 验证 / 测试集与评估脚本；test 集不公开，需上传轨迹到官方服务器评测（防过拟合，见第一章）</span>
+  </div>
+
+  <figure class="demo">
+    <figure class="p-img"><img src="./vl02-datasets/assets/demo-shots/svg-r2r.png" alt="动图 svg-r2r" loading="lazy"><figcaption>动图 svg-r2r（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+    <figcaption>动图 1 · R2R 离散导航：指令驱动下在导航图上"跳"节点</figcaption>
+  </figure>
+
+  <h3><span class="h3-tick">▸</span>四大约束：R2R 留下的坑</h3>
+  <table class="steps">
+    <thead><tr><th>局限</th><th>具体表现</th><th>被谁补上</th></tr></thead>
+    <tbody>
+      <tr><td>导航过于简单</td><td>路径太短（平均 5 步）、只涉及一两个房间，指令明确、探索性不强，考不出长程规划</td><td>R4R（拼接长路径）</td></tr>
+      <tr><td>动作空间不真实</td><td>离散图上"瞬移"到预定点，甚至可能穿越物体而不自知——与真实机器人运动相去甚远</td><td>VLN-CE（连续控制）</td></tr>
+      <tr><td>静态环境</td><td>没有动态物体，不能与环境交互</td><td>ALFRED / Mobile Manipulation（第八章）</td></tr>
+      <tr><td>指令-路径强对应</td><td>标注员看着完整路径写指令，指令可能<strong>泄露过多路径信息</strong>——引出"到底要不要这么细的指令"的反思</td><td>REVERIE（只给目标）</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============ ④ VLN-CE 与 R4R ============ -->
+<section id="sec4">
+  <div class="sec-head"><span class="sec-num">04</span><h2>VLN-CE 与 R4R：更真实、更漫长</h2></div>
+
+  <h3><span class="h3-tick">▸</span>VLN-CE：从"瞬移"到物理移动</h3>
+  <figure class="p-img">
+    <img src="./vl02-datasets/assets/vl02-vlncemode.png" alt="VLN-CE 的核心改变" loading="lazy">
+    <figcaption>课件原页：VLN-CE 的核心改变——连续动作空间（前进 0.25 m、左转 15°），模拟器换为 Habitat，可渲染任意位置和角度的视图。</figcaption>
+  </figure>
+  <p><strong>VLN in Continuous Environments（VLN-CE）</strong>针对"瞬移"开刀：智能体的动作不再是跳到下一个节点，而是 <span class="mono">move_forward 0.25 m</span>、<span class="mono">turn_left 15°</span> 这类物理指令；模拟器从 MP3D 自带查看器换成 Meta 的 <strong>Habitat</strong> 物理模拟器。指令沿用 R2R 的文本，但走法完全变了——连续移动更平滑、更物理，<strong>极大缩小了模拟环境与真实环境的差距</strong>。</p>
+
+  <figure class="p-img">
+    <img src="./vl02-datasets/assets/vl02-vlncech.png" alt="VLN-CE 带来的新挑战" loading="lazy">
+    <figcaption>课件原页：连续空间带来更符合现实的新挑战——碰撞问题、误差累积、更强的泛化能力要求。</figcaption>
+  </figure>
+  <div class="pt-list">
+    <span><strong>碰撞问题</strong>：会动了就要会撞——智能体必须学会识别并绕开墙壁、家具等障碍物，需要更精准的环境感知（R2R 时代不存在这个问题）</span>
+    <span><strong>误差累积</strong>：离散图上选错节点可以倒回去重选，没有误差累积；连续空间里 1°2° 的微小转向偏差，经过长路径累积后可能导致位置的巨大偏差</span>
+    <span><strong>更强的泛化能力</strong>：连续环境中智能体需要更强的自我定位能力，甚至需要在导航中<strong>隐式或显式地构建拓扑地图</strong>才能提高可泛化性——这直接催生了第三章的图结构方法（DUET 等）</span>
+  </div>
+
+  <figure class="p-img">
+    <img src="./vl02-datasets/assets/vl02-vlncedemo.png" alt="VLN-CE 示例" loading="lazy">
+    <figcaption>课件原页：VLN-CE 示例——同一指令（"Leave the bedroom, and enter the kitchen…"）下，左 / 中为 MP3D-Sim 与 Habitat-Sim 的第一人称 RGB 视角，右侧俯视图中对比 <strong>smooth VLN-CE path</strong>（连续平滑的真实走线）与 <strong>VLN nav-graph hops</strong>（R2R 导航图上的"跳步"轨迹）。</figcaption>
+  </figure>
+
+  <h3><span class="h3-tick">▸</span>R4R：把五步的路拼成二十步</h3>
+  <figure class="p-img">
+    <img src="./vl02-datasets/assets/vl02-r4r.png" alt="R4R 的核心改变" loading="lazy">
+    <figcaption>课件原页：R4R——把 2–4 条 R2R 指令首尾相连，并由人改写使指令连贯："先去厨房，然后从那里找到去客厅的路"。</figcaption>
+  </figure>
+  <p>R2R 指令通常只涉及一两个房间的短距离导航，模型靠"看到什么做什么"的简单策略就能混过去，<strong>长期规划能力考察不出来</strong>。<strong>Room-for-Room（R4R）</strong>的解法简单粗暴：把多条（2–4 条）R2R 数据在环境中<strong>首尾相连</strong>，形成覆盖多个房间的长路径；拼接后的指令由人类标注员重新改写，让多条指令读起来自然连贯。有趣的时代注脚：讲师提到"这数据要是现在做，完全不需要人改写——GPT 生成的描述会更好"。</p>
+
+  <figure class="p-img">
+    <img src="./vl02-datasets/assets/vl02-r4rchart.png" alt="R2R 与 R4R 对比" loading="lazy">
+    <figcaption>课件原页：R2R vs R4R——记忆负载、任务复杂度、行走步数全面上一个台阶。</figcaption>
+  </figure>
+
+  <p>R4R 考验的是模型的<strong>记忆与规划</strong>：智能体必须记住已完成的子任务（"我已经走出卧室了"），理解整个任务的<strong>层次结构</strong>——先分阶段计划（先到 A，再从 A 到 B），这正是人类长距离导航的思维方式。由此带来三个新要求：<strong>记忆机制</strong>（指令和路径都变长）、<strong>分层规划能力</strong>（把长任务拆成小段逐个完成再累积）、<strong>状态追踪</strong>（progress tracking：清晰知道自己处在任务流程的哪个阶段、对应指令的哪一段）。</p>
+
+  <div class="callout deeper">
+    <div class="co-title">📐 与站内课程的坐标</div>
+    <p>R4R 的"分阶段计划 + 状态追踪"与自动驾驶规划的分层结构完全同构：<strong>先到 A 再到 B ↔ Course 01 老王课的"导航规划（A→B 粗路径）→ 行为决策 → 运动规划"</strong>——长任务都要先拆层再逐层执行；"误差累积"则与 Course 04 里"控制误差沿轨迹累积、需要闭环反馈"是同一类问题。</p>
+  </div>
+</section>
+
+<!-- ============ ⑤ CVDN 与 HANNA ============ -->
+<section id="sec5">
+  <div class="sec-head"><span class="sec-num">05</span><h2>CVDN 与 HANNA：迷路了会"问路"</h2></div>
+
+  <h3><span class="h3-tick">▸</span>CVDN：从"听到"到"说"</h3>
+  <figure class="p-img">
+    <img src="./vl02-datasets/assets/vl02-cvdn.png" alt="CVDN 的核心改变" loading="lazy">
+    <figcaption>课件原页：CVDN 设置两个角色——导航员（只能看局部环境，负责移动）与向导 Oracle（能看到完整地图全局信息，负责回答问题、提供指导）。</figcaption>
+  </figure>
+  <p>现实里迷路了我们会问路，而单向指令跟随的智能体不会。<strong>Cooperative Vision-and-Dialog Navigation（CVDN）</strong>引入两个角色：<strong>导航员（Navigator）</strong>只能观测局部环境、负责移动；<strong>向导（Oracle）</strong>看得到完整地图的全局信息，回答导航员的提问、给出下一步指示。导航员通过<strong>多轮对话</strong>向向导求助，向导根据导航员对自身处境的描述提供指导。讲师的例子很生活化："帮我把行李里的牙刷拿过来——走到洗漱台发现有三把牙刷，红的蓝的还有电动的，此时一个合格的智能体应该会问：哪把是你的？"——<strong>好的提问能显著提升任务精度</strong>。</p>
+
+  <figure class="p-img">
+    <img src="./vl02-datasets/assets/vl02-cvdndemo.png" alt="CVDN 对话示例" loading="lazy">
+    <figcaption>课件原页：CVDN 示例——导航员每走一步描述处境并提问，向导给出局部指示（"从左边进""继续往前走""上楼梯"），直至到达目标。</figcaption>
+  </figure>
+
+  <p>CVDN 的深层意义：<strong>从"听话"到"说话"</strong>——智能体不仅要理解指令，还要生成有意义、有针对性的问题来描述自己的处境与困惑。常说"问问题比回答问题难"：问得不对就得不到新信息，对后续任务毫无帮助。通过对话澄清指令模糊性，也为更复杂的人机协作任务铺平了道路——未来需要与人类紧密配合的家务机器人、灾难救援机器人，都建立在这种自然的交互模式上。</p>
+
+  <h3><span class="h3-tick">▸</span>HANNA：该出手时才出手</h3>
+  <figure class="p-img">
+    <img src="./vl02-datasets/assets/vl02-hanna.png" alt="HANNA 的核心改变" loading="lazy">
+    <figcaption>课件原页：HANNA——不再固定式多轮对话，导航的每一步都要决策：继续自主探索，还是请求 Anna 的帮助；在"自主导航"与"请求帮助"之间来回切换。</figcaption>
+  </figure>
+  <p><strong>Help, Anna!（HANNA）</strong>与 CVDN 思想如出一辙，但机制更精简：导航员<strong>不需要组织问题</strong>，只要在每一步决定"继续走还是喊 Help"。一旦求助，Anna 提供两样东西——一条<strong>子任务指令</strong>（描述下一个目标在哪、该怎么走）和一份<strong>视觉辅助</strong>（目标位置的参考图片，让智能体明确到达后应看到的场景）。导航员消化这些新的语言与视觉线索继续走，循环往复直到找到目标物体。课件示例的完整流程：接到"去厨房找到马克杯"的任务 → 走到 A 点发现迷路 → 喊 Help → Anna 给出子任务指令与马克杯参考图 → 继续走到 B、C 点，每次陷入困境都可再次求助 → 最终在厨房找到杯子。</p>
+
+  <p>由此带来三个新挑战：<strong>自我状态评估</strong>——准确判断自己是迷路了、陷入困境，还是仍能自主完成导航；<strong>策略性求助</strong>——不能滥发 Help：前面只有一条路时继续走就好，走到四通八达的枢纽路口才是求助的最佳时机，恰当时机的求助能避免冗余路径；<strong>多模态信息融合</strong>——同时融合初始指令、自身观察、Anna 提供的语言指令与视觉参考图。</p>
+</section>
+
+<!-- ============ ⑥ SOON 与 REVERIE ============ -->
+<section id="sec6">
+  <div class="sec-head"><span class="sec-num">06</span><h2>SOON 与 REVERIE：更细的指令、更目标导向的任务</h2></div>
+
+  <h3><span class="h3-tick">▸</span>SOON：把指令细到"沙发后面的黑色落地灯"</h3>
+  <figure class="p-img">
+    <img src="./vl02-datasets/assets/vl02-soon.png" alt="SOON 的核心改变" loading="lazy">
+    <figcaption>课件原页：SOON（Scene-Object-centric Navigation）——从场景级理解迈向物体级理解：R2R 说"去厨房"，人类却会用物体当路标。</figcaption>
+  </figure>
+  <p>人给人指路时很少说"去那个房间"，而是说"看见红色沙发从旁边走过去，窗户旁边有个书架"——<strong>具体物体是更精确的路标</strong>。<strong>SOON</strong> 的指令因此充满细粒度描述，两条例子对比一目了然：</p>
+  <div class="pt-list">
+    <span><strong>R2R 示例</strong>：<em>"Walk past the kitchen and stop at the top of the stairs."</em>（走过厨房，在楼梯顶停下）——场景级</span>
+    <span><strong>SOON 示例</strong>：<em>"Go around the back of the sofa, and walk towards the black floor lamp that is next to the window."</em>（从沙发后面绕过去，走向窗户旁边的黑色落地灯）——物体 + 属性（黑色、落地灯）+ 空间关系（旁边、后面）的组合</span>
+  </div>
+  <p>这对智能体提出了三重要求：把指令中的名词短语准确对应到图像中的物体像素（不仅识别"这是灯"，还要区分"台灯还是落地灯"的<strong>实例与属性</strong>）；理解 next to / between / behind / on top of 等空间介词并<strong>不能模糊</strong>——"从沙发后面绕过去"意味着规划一条避开并环绕沙发的实际路径；这正是 <strong>grounding（视觉接地）</strong>能力——把语言落到具体的视觉实体与路径上。读懂课件示例图的小抄：SOON 指令由<strong>五类成分</strong>标注而成——物体名称（sofa / lamp）、物体属性（黑色）、空间关系（旁边 / 后面）、目标区域（窗户旁）、邻近区域——每类颜色不同，模型要学的就是把这几类成分同时接地。SOON 代表 VLN 研究方向的一次转变：推动模型融合<strong>物体检测器、场景图（scene graph）表示与更复杂的注意力机制</strong>；评估标准从"能不能到"的宏观目标，转向"理不理解、怎么到的"的微观智能。</p>
+
+  <h3><span class="h3-tick">▸</span>REVERIE：只给目标，不给路线</h3>
+  <figure class="p-img">
+    <img src="./vl02-datasets/assets/vl02-reverie.png" alt="REVERIE 的核心改变" loading="lazy">
+    <figcaption>课件原页：REVERIE——两个环环相扣的任务：先导航到可能包含目标物体的宏观区域（Navigation），再视觉接地识别具体物体并停下（Grounding）。</figcaption>
+  </figure>
+  <p>许多现实机器人任务的目标不是"厨房"这个模糊区域，而是"厨房里的那个微波炉"这个具体物体——而且<strong>目标此刻不可见</strong>。<strong>REVERIE</strong>（Remote Embodied Visual Referring Expression，本课程团队徐元凯博士提出）要求智能体完成两个环环相扣的任务：<strong>导航</strong>——理解指令中的空间关系（"洗手台在浴室"→ 先自主规划路径移动到浴室），从粗粒度的房间到细粒度的位置；<strong>定位 / 接地</strong>——到达区域后利用视觉能力识别指令指的那个特定物体（洗手台）并在其旁边停止。输出除"站在正确的点"外，还要给出目标物体的边界框，并按 <strong>IoU</strong> 评分。</p>
+
+  <p>REVERIE 与传统指令的最本质区别是<strong>目标导向</strong>：R2R 告诉你"往前走、左转、出这个门、上楼梯、进第二个卧室、找到马桶停下"，REVERIE 只说<strong>"在马桶旁边停下"</strong>——剩下的推理链条（马桶通常在浴室 → 先找浴室 → 确认房间 → 找到马桶 → 停止）全部交给智能体。这要求更高层次的推理与自主规划能力，还要调用常识知识："可乐在冰箱里、勺子在厨房里"。课件 demo 例：<em>"Make sure the faucet is not leaking"</em>——先推理出水龙头在浴室/厨房，导航过去后视觉确认那个具体水龙头。它与视觉语言领域早先的 visual grounding / referring expression understanding 一脉相承——给一句描述在场景中找物体，但现在要"边走边找"。</p>
+
+  <figure class="p-img">
+    <img src="./vl02-datasets/assets/vl02-table.png" alt="VLN 数据集比较总览" loading="lazy">
+    <figcaption>课件原页：VLN 数据集比较总览——大部分数据集基于 Matterport3D；指令格式（multiple instructions / dialogue / restricted dialogue）、动作空间（Graph 离散 / Continuous 连续）与标注来源（Human / Planner）各不相同。</figcaption>
+  </figure>
+
+  <figure class="demo">
+    <figure class="p-img"><img src="./vl02-datasets/assets/demo-shots/svg-evo2.png" alt="动图 svg-evo2" loading="lazy"><figcaption>动图 svg-evo2（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+    <figcaption>动图 2 · VLN 数据集演进全景（2018–2022）：一条"补短板"的接力棒</figcaption>
+  </figure>
+</section>
+
+<!-- ============ ⑦ 从数据集到任务 ============ -->
+<section id="sec7">
+  <div class="sec-head"><span class="sec-num">07</span><h2>从数据集到任务：三类任务与对应模型</h2></div>
+
+  <p>数据集不仅提供数据，更<strong>定义了标准化的任务</strong>；研究者的目标就是设计出更好完成这些任务的模型。本章的数据集可归为三大类任务，每类对应一套模型设计思路：</p>
+  <table class="steps">
+    <thead><tr><th>任务类型</th><th>输入 → 输出</th><th>核心模型思路</th></tr></thead>
+    <tbody>
+      <tr><td><strong>单指令导航</strong>（R2R）</td><td>一条静态指令 → 动作序列</td><td>Seq2Seq：语言 / 视觉分别编码，动作解码器逐步输出</td></tr>
+      <tr><td><strong>目标驱动导航</strong>（REVERIE / SOON）</td><td>目标描述 → 导航 + 指出物体</td><td>在导航模块之上增加物体检测与跨模态定位模块</td></tr>
+      <tr><td><strong>对话导航</strong>（CVDN / HANNA）</td><td>多轮对话 → 动作（+ 提问）</td><td>对话状态跟踪 + 语言生成能力 + 对话历史管理</td></tr>
+    </tbody>
+  </table>
+
+  <h3><span class="h3-tick">▸</span>任务 1 · R2R 的经典架构：Seq2Seq</h3>
+  <figure class="p-img">
+    <img src="./vl02-datasets/assets/vl02-seq2seqmodel.png" alt="R2R 经典模型架构" loading="lazy">
+    <figcaption>课件原页：R2R 经典 Seq2Seq 架构——语言编码器（LSTM / BERT / Transformer）+ 视觉编码器（CNN / ResNet）汇入动作解码器（另一个 LSTM），逐步生成动作序列。</figcaption>
+  </figure>
+  <p>早期几乎所有 VLN 模型都遵循这个框架，把<strong>语言理解与行动决策分离</strong>：<strong>语言编码器</strong>（LSTM / BERT / Transformer）把文本指令变成含上下文信息的向量；<strong>视觉编码器</strong>（CNN / ResNet）感知并理解当前视觉环境，输出特征向量；<strong>动作解码器</strong>（注意：是另一个 LSTM，与编码语言的那个不是同一个）输出动作序列——生成下一个动作 → 获取新的视觉信息 → 再循环，按时序不断输出直至停止。下一章将从零开始拆解这个模型。</p>
+
+  <h3><span class="h3-tick">▸</span>任务 2 · REVERIE 的架构：Navigator-Pointer 双模块</h3>
+  <figure class="p-img">
+    <img src="./vl02-datasets/assets/vl02-pointer.png" alt="REVERIE 的 Interactive Navigator-Pointer 模型" loading="lazy">
+    <figcaption>课件原页：REVERIE 论文的 Interactive Navigator-Pointer 模型——Navigator 负责导航（引入 attention），Pointer 负责物体接地（relation / location / model 三个匹配子模型）。</figcaption>
+  </figure>
+  <p>标准 R2R 模型的局限：只能导航到大致区域，无法确切知道指令提到的目标物体是视野中的哪一个。REVERIE 的解法是三件套：<strong>物体检测器</strong>（在视觉编码器之上加 Faster R-CNN / YOLO，框出当前视角所有潜在物体）；<strong>跨模态接地模块</strong>——计算指令中目标描述（"桌子上的红色杯子"：属性"红色" + 类别"杯子" + 位置"桌子上"）与每个检测到的物体的匹配度分数；<strong>双阶段策略</strong>——导航阶段专注探索、移动到可能包含目标的区域；停止与定位阶段：当接地模块给某个检测物体打出非常高的匹配分时，触发停止并指出该物体。论文中的 <strong>Interactive Navigator-Pointer</strong> 模型就是这个思路：Navigator 只管走，Pointer 管匹配——内部又分 relation model（物体与其他物体的关系）、location model（上下左右）、<strong>subject model</strong>（主体属性，如红色杯子）三个子模型。</p>
+
+  <h3><span class="h3-tick">▸</span>任务 3 · CVDN 的架构：把对话装进状态里</h3>
+  <figure class="p-img">
+    <img src="./vl02-datasets/assets/vl02-cvdnmodel.png" alt="CVDN 模型架构" loading="lazy">
+    <figcaption>课件原页：CVDN 模型架构三板斧——层次化对话编码器（Transformer / LSTM 处理整个历史对话）、按角色区分话语的角色嵌入、主动式问题生成。</figcaption>
+  </figure>
+  <p>对话导航的关键是<strong>理解并记忆多轮交互</strong>：不仅要解析当前指令，还要把它放进整个对话上下文中理解。三个组件对应三种能力：<strong>上下文理解</strong>——用时序化的 RNN（LSTM / GRU）或 Transformer 编码<strong>整个历史对话</strong>（而不只是最后一轮），捕捉长期依赖；<strong>状态维护</strong>——维护随交互不断更新的动态对话状态，反映最新信息；<strong>角色嵌入（role embedding）</strong>——给导航员与向导的话语分别加上特殊嵌入标注 / ID，让模型明确区分"谁在说话"，更好理解指令、问题与回答各自的来源与意图；更进一步的做法是<strong>主动式问题生成器（question generator）</strong>——当执行度过低或路径不明确时，主动生成澄清性问题。而 CVDN 原论文的模型其实很朴素：把历史 QA（$q_1 \dots a_{j-1}$）+ 当前问题与回答按序列输入一个 LSTM，输出后续动作计划——本质上还是一个 Seq2Seq。</p>
+<figure class="p-img"><img src="./vl02-datasets/assets/demo-shots/svg-tasks.png" alt="动图 svg-tasks" loading="lazy"><figcaption>动图 svg-tasks（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+</section>
+
+<!-- ============ ⑧ 未来与小结 ============ -->
+<section id="sec8">
+  <div class="sec-head"><span class="sec-num">08</span><h2>VLN 的未来 · 小结与作业</h2></div>
+
+  <p>从数据和任务的角度看，VLN 的未来有三个关键词：</p>
+  <div class="pt-list">
+    <span><strong>从虚拟走向真实（Sim2Real）</strong>：这是 VLN 落地的核心瓶颈，跨越鸿沟要过三关——<strong>感知差异</strong>：渲染再逼真也无法复现真实世界无穷变化的光影、材质、纹理，"虚拟环境的视觉信息太干净了"，习惯了干净数据的智能体会困惑；<strong>物理动态</strong>：真实机器人有惯性、会打滑、受重力与摩擦力约束，而模拟器里"不讲究这些"，动作不是理想化的完美执行；<strong>环境变化</strong>：家具会移动、门时开时关、人不可预测地行走，模型必须具备高鲁棒性</span>
+    <span><strong>基于地图的导航</strong>：模仿人类依赖<strong>心智地图（mental map）</strong>的方式，让智能体在导航过程中显式构建并利用环境地图——地图带来更优的长期规划能力（兼顾全局、避免兜圈子），迷路时还能高效重新定位。此前的 VLN 任务不允许使用地图信息；允许边走边建图后，模型会"越来越聪明"</span>
+    <span><strong>Mobile Manipulation（移动操作）</strong>：把导航（移动）与物体交互（操作）结合——REVERIE 本想走这步（"去某房间查看某物"），但 MP3D 场景不可交互，做不了真正的 manipulation。"到客厅擦桌子" = 先导航过去 + 找到抹布 + 抓紧 + 执行擦拭，两条腿缺一不可</span>
+  </div>
+
+  <div class="summary-grid">
+    <div class="sum-card">
+      <div class="s-num">要点 1</div>
+      <div class="s-title">数据集 = 任务定义</div>
+      <p>数据集把模糊愿望变成可量化的科学问题、提供监督信号、充当公平竞技场。模拟环境赢在可复现（科研生命线），真实世界赢在真实性——主战场先在模拟器，Sim2Real 是落地的坎。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 2</div>
+      <div class="s-title">一条"补短板"的接力棒</div>
+      <p>R2R（2018 起点，7k 路径 × 3 指令，平均 29 词 / 5 步）→ R4R 拼长指令考记忆 → VLN-CE 连续控制补真实（碰撞 / 误差累积 / 要建图）→ CVDN / HANNA 会问路 → SOON 细粒度 grounding → REVERIE 目标导向。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 3</div>
+      <div class="s-title">三类任务 × 三类模型</div>
+      <p>单指令导航 ↔ Seq2Seq（语言 / 视觉编码 + 动作解码）；目标驱动 ↔ 物体检测 + 跨模态接地 + 双阶段策略（Navigator-Pointer）；对话导航 ↔ 对话编码器 + 角色嵌入 + 问题生成。数据变，模型跟着变。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 4</div>
+      <div class="s-title">未来三关键词</div>
+      <p>Sim2Real（感知差异 / 物理动态 / 环境变化三关）、心智地图（显式建图：全局规划 + 重定位）、Mobile Manipulation（导航 + 操作）。课程总结还点了三个更远的方向：户外导航、与物理世界深度交互、终身学习。泛化性、长程规划、Sim2Real 是当前主要瓶颈。</p>
+    </div>
+  </div>
+
+  <div class="callout good">
+    <div class="co-title">📝 作业 · Project 1（Matterport3D 模拟器与 R2R 数据集）</div>
+    <p><strong>任务一 · MP3D 模拟器安装与使用</strong>（3 个子任务）：① 安装 MatterPort3D 模拟器——Ubuntu 18.04 较简单；更高版本因官方不再提供 OpenCV 3，需手动下载源码编译（过程较复杂），再装剩余依赖 → ② 下载 MatterPort3D 场景数据、解压、做图片预处理，跑通 demo 并用键盘交互（切换视角、移动位置）→ ③ 用 Python 脚本调用模拟器常用接口。<strong>任务二 · 复现 Seq2Seq 模型</strong>（3 个子任务）：① 准备数据——为简化训练不用场景数据，改用官方 ResNet 预生成的环境特征 + 导航图数据集（含指令与视觉轨迹路径）→ ② 模型实现——补全<strong>编码器</strong>与<strong>解码器</strong>两处空缺代码 → ③ 在数据集上训练与测试。附录提供 <strong>Docker 容器</strong>（内置模拟器 / 数据 / 基线模型）快速开发，以及标准目录结构供自查。<strong>交付物</strong>：补全的 Seq2Seq 模型代码 + 训练与测试结果。</p>
+  </div>
+
+  <div class="callout deeper">
+    <div class="co-title">📚 推荐论文与在线资源</div>
+    <p>入门三篇：<em>Room-to-Room: A Dataset for Vision-and-Language Navigation</em>（Anderson et al., CVPR 2018）、<em>Vision-and-Language Navigation: A Survey of Tasks, Methods, and Future Directions</em>（Qi et al., T-PAMI 2022）、<em>PREVALENT: A Pre-training and Fine-tuning Framework for VLN</em>（Hao et al., CVPR 2020，第五章主角）。在线资源：R2R / VLN-CE 排行榜（eval.ai）、EAI（Embodied AI）Workshop——每年在 CVPR / ECCV 举办，了解最新进展的最佳场所。</p>
+  </div>
+
+  <div class="callout deeper">
+    <div class="co-title">📐 与站内课程的坐标</div>
+    <p>"数据集定义任务、任务定义模型"的思路在自动驾驶线同样成立：<strong>老王课的路径 DP / 速度 DP 分别由"SL 折线代价 + 速度曲线"的数据形态决定</strong>；VLN-CE 对"离散瞬移"的否定，与规划控制里"离散采样 → 连续优化"的演进一致；REVERIE 的"只给目标不给路线"则对应行为决策里"给意图而非轨迹"的分层哲学——高层越抽象，低层越自由。</p>
+  </div>
+
+  <h3><span class="h3-tick">▸</span>思考题</h3>
+  <ol class="pts">
+    <li>R2R 每条路径配 3 条不同标注员的指令——这种"多指令"设计教会模型什么？如果只保留每条路径的第一条指令，会损失哪些能力？</li>
+    <li>"标注员看着完整路径写指令"带来指令信息泄露——请设计一个标注协议来缓解它，并说明 REVERIE 的目标导向指令为什么天然规避了这个问题。</li>
+    <li>VLN-CE 中"误差累积"为什么在离散导航图上不存在？由此推论：连续环境下哪些模型设计（第三章会讲）能对冲累积误差？</li>
+    <li>CVDN 的 Navigator 要"会提问"，HANNA 的 Navigator 只需"喊 Help"——两种求助机制在信息收益与学习难度上各有什么取舍？什么场景更适合哪种？</li>
+    <li>SOON 的指令"从沙发后面绕过去，走向窗户旁边的黑色落地灯"中，哪些词需要 grounding 能力、哪些词需要空间推理能力？分别对应模型的哪些模块？</li>
+    <li>REVERIE 用 IoU 评价物体定位——为什么不能只用"停对了点"来评价？这暴露了目标驱动导航与普通导航在评价上的什么本质差异？</li>
+  </ol>
+</section>
+
+
+</section></main>
+<header class="hero"><div class="container"><div class="kicker">03 · 视觉语言导航 VLN</div><h1>基础结构设计：从 Seq2Seq 到融合模型，再到 Transformer 记历史</h1><p class="sub">本章是全课程的方法主轴。先拆开 R2R 的经典 <strong>Seq2Seq</strong>——语言编码器 + 视觉编码器 + 动作解码器，并直面它的三重局限（信息瓶颈、暴露偏差、泛化差）和一个根本错位：<strong>VLN 不是普通的"翻译"，动作会反过来改变下一步的输入</strong>。于是每个数据集都逼出一种架构增强：REVERIE 拆出 Navigator-Pointer、SOON 换成图探索、CVDN 装上双记忆网络、HANNA 分出"走路"与"求助"双策略。最后 Transformer 登场，两条路线处理历史——Recurrent VLN-BERT 用一个 state token 巧妙压缩，HAMT 用分层注意力正面硬扛完整历史。</p><div class="badges"><span class="badge">Seq2Seq 三件套</span><span class="badge">任务驱动架构增强</span><span class="badge">State Token 记历史</span><span class="badge">HAMT 分而治之</span></div></div></header>
+<main class="container has-math"><section>
+
+
+<!-- ============ ① Seq2Seq ============ -->
+<section id="sec1">
+  <div class="sec-head"><span class="sec-num">01</span><h2>核心 VLN 架构：序列模型（Seq2Seq）拆解</h2></div>
+
+  <p>为什么"序列模型"对 VLN 是第一性的？因为 VLN <strong>天生就是一个序列到序列的任务</strong>：输入的视觉信息是连续导航中积累的<strong>图像序列</strong>，输入的语言本身是<strong>词序列</strong>，输出的导航是<strong>动作序列</strong>。所以 2018 年 R2R 数据集发布时配套的基线模型，就借鉴了机器翻译、图像描述（image captioning）、视觉问答（VQA）里成熟的 sequence-to-sequence 框架。</p>
+
+  <figure class="p-img">
+    <img src="./vl03-arch/assets/vl03-seq2seqarch.png" alt="R2R 经典 Seq2Seq 架构" loading="lazy">
+    <figcaption>课件原页：R2R 经典模型架构——语言编码器 + 视觉编码器 + 行动解码器，将语言理解与行为决策分离开来。</figcaption>
+  </figure>
+
+  <div class="pt-list">
+    <span><strong>语言编码器（Language Encoder）</strong>：读取并理解导航指令——最早期的做法直接用预训练好的<strong>词向量</strong>（Word2Vec / GloVe）作为词的初始表示，早期模型用 RNN / LSTM 编码，或更先进的 Transformer（如 BERT，只取其 encoder 部分，用掩码语言建模做预训练），把整条指令编码成一个富含上下文语义的向量</span>
+    <span><strong>视觉编码器（Vision Encoder）</strong>：感知当前视觉环境——用 ImageNet 预训练的 CNN（ResNet 等）把当前视角（仿真器里通常是 360° 全景图）的像素变成特征向量 $v_t = \mathrm{CNN}(O_t)$</span>
+    <span><strong>行动解码器（Action Decoder / Policy）</strong>：另一个<strong>带记忆的 LSTM</strong>——每个决策点综合三个输入：全局指令上下文向量、当前视觉特征、上一时刻的隐藏状态 $h_{t-1}$，输出下一步最合理的动作（选哪个可导航方向前进，或停止）</span>
+  </div>
+
+  <h3><span class="h3-tick">▸</span>数学拆解：学一个策略</h3>
+  <figure class="p-img">
+    <img src="./vl03-arch/assets/vl03-seq2seqmath.png" alt="Seq2Seq 模型拆解" loading="lazy">
+    <figcaption>课件原页：Seq2Seq 的数学拆解——策略 $\pi$ 最大化给定指令与视觉观测时产生正确动作序列的概率；下方是类似机器翻译的逐步生成计算图。</figcaption>
+  </figure>
+  <p>整个模型的目标是学习一个策略 $\pi$，在给定语言指令 $I$ 和一系列视觉观察 $O$ 的条件下，最大化产生正确动作序列 $A = (a_1, a_2, \dots, a_T)$ 的概率：</p>
+  <div class="formula-box">$$\pi\big(A \mid I,\, O\big) \;=\; \prod_{i=1}^{T} P\big(a_i \mid a_{&lt;i},\; I,\; O_i\big)$$
+    <div class="f-cap">逐步生成：第 $i$ 步的动作依赖指令 $I$、截至当前的观测 $O_i$ 和之前已输出的动作 $a_{&lt;i}$；训练时用预测动作与真值动作的交叉熵损失做监督学习</div>
+  </div>
+
+  <p>运行循环：编码指令 → CNN 编码当前看到的图像 → 两个特征一起送入解码 LSTM → 输出动作 → 在仿真器里执行 → 移动到新位置、看到新图像 → 再编码、再决策……直到输出 <span class="mono">stop</span>。因为有指令-动作对的真值标注，预测动作与真值之间可以算 loss，端到端训练。</p>
+
+  <h3><span class="h3-tick">▸</span>动作输出：一道离散选择题</h3>
+  <figure class="p-img">
+    <img src="./vl03-arch/assets/vl03-navgraph.png" alt="导航图与离散动作选择" loading="lazy">
+    <figcaption>课件原页：ADDITIONAL NOTE 1——真实 3D 空间被简化成导航图：节点 = 预定义视点（落脚点），边 = 相邻且视觉互通；每步动作是"从 k 个候选中选一个"。</figcaption>
+  </figure>
+  <p>解码器最后一步：把当前状态向量 $h_t^{\text{dec}}$ 送入 softmax，得到所有候选动作上的概率分布：</p>
+  <div class="formula-box">$$p_t = \mathrm{softmax}\big(W_{\text{list}}\, h_t^{\text{dec}} + b_{\text{list}}\big)$$
+    <div class="f-cap">维度 = 候选动作数（一般 $k+1$：$k$ 个相邻可导航点 + 1 个 stop）</div>
+  </div>
+  <p>讲师给的具体例子：当前节点有 3 个连通邻居 + 1 个停止选项，模型输出 $p = [0.1,\ 0.8,\ 0.05,\ 0.05]$——10% 去第 1 个候选点、80% 去第 2 个、5% 去第 3 个、5% 停止。据此选动作有三种方式：<strong>sampling</strong>（按概率采样）、<strong>greedy</strong>（取最大概率）、<strong>beam search</strong>（保留多条候选路径）。注意 $k$ 的含义随环境而变：连续环境（VLN-CE）里要输出角度与距离（"往 15° 方向走 0.25 m，再远就撞墙"）；离散环境（R2R）里就是"从当前连通的有限个落脚点里选一个直接跳过去"。</p>
+</section>
+
+<!-- ============ ② 局限与失效 ============ -->
+<section id="sec2">
+  <div class="sec-head"><span class="sec-num">02</span><h2>Seq2Seq 的三重局限与"翻译类比"的失效</h2></div>
+
+  <figure class="p-img">
+    <img src="./vl03-arch/assets/vl03-limit12.png" alt="Seq2Seq 的局限性：记忆瓶颈与暴露偏差" loading="lazy">
+    <figcaption>课件原页：局限一"记忆瓶颈"——全部历史被强行压缩进 LSTM 固定大小的隐藏状态（左）；局限二"暴露偏差"——训练用专家真值、推理只能依赖自己的预测（右）。</figcaption>
+  </figure>
+
+  <div class="pt-list">
+    <span><strong>局限一 · 信息瓶颈与梯度消失</strong>：全部导航历史（过去所有视觉观察和动作）被强行压缩到 LSTM 固定大小的隐藏状态里——早期关键信息在序列处理中逐渐衰减，模型难以处理长序列、难以遵循长而复杂的指令</span>
+    <span><strong>局限二 · 暴露偏差（exposure bias）</strong>：训练用 <strong>teacher forcing</strong>——每一步都拿专家真值轨迹当下一步的输入（训练时不希望累积误差）；推理时却没有专家指导，只能把自己<strong>可能错误</strong>的预测喂给下一步。这种"上一动作是错的"情形训练时从未出现过，于是错误在轨迹中不断累积放大，最终偏离正确路径</span>
+    <span><strong>局限三 · 模型太简单</strong>：导航问题本身需要考虑记忆、融合等大量信息，简单模型极易对训练环境<strong>过拟合</strong>——第一章、第二章反复出现的"未见环境性能急剧下降"（泛化差）由此而来</span>
+  </div>
+
+  <div class="callout deeper">
+    <div class="co-title">💡 深入理解：VLN 可以当"翻译"做，但它不是翻译</div>
+    <p>把 VLN 看成"把语言和视觉翻译成动作序列"很自然，但它与文本翻译有一个本质区别：<strong>机器翻译的目标文本不会影响下一时刻的输入</strong>——源文本一旦给定就静态不变；而 VLN 是<strong>交互式</strong>的：$t$ 时刻的动作决定了 $t+1$ 时刻能看到的视觉场景。走错了，接下来的观测就全错了。Seq2Seq 框架没有对这种交互性做任何显式建模，历史信息只是被<strong>隐式且有损</strong>地压在循环状态里——这种"任务交互性"与"模型静态输入假设"之间的根本错位，解释了为什么必须跳出 Seq2Seq 范式，转向<strong>显式记忆 + 更复杂融合机制</strong>的模型。这也是本站反复出现的主题：先看清任务的物理结构，再选模型的数学结构。</p>
+  </div>
+</section>
+
+<!-- ============ ③ 融合模型 ============ -->
+<section id="sec3">
+  <div class="sec-head"><span class="sec-num">03</span><h2>任务驱动的融合模型：REVERIE / SOON / CVDN / HANNA</h2></div>
+
+  <p>第二章讲过：不同数据集定义不同任务，不同任务逼出不同的架构增强。这里的"融合"有两层含义——<strong>功能上的拆解</strong>（一个任务拆成多个子模块）与<strong>特征上的融合</strong>（多源信息在模块内汇合）。四个模型各是一个范例。</p>
+
+  <h3><span class="h3-tick">▸</span>REVERIE：Navigator-Pointer，"去哪里"与"找哪个"分工</h3>
+  <figure class="p-img">
+    <img src="./vl03-arch/assets/vl03-reverie.png" alt="REVERIE 的 Interactive Navigator-Pointer 模型" loading="lazy">
+    <figcaption>课件原页：Interactive Navigator-Pointer 模型——Navigator（导航器）+ Pointer（指示器）功能上分离，中间经 Interaction Model（Bi-LSTM）做特征融合；导航损失与定位损失各自计算后相加，仍可端到端训练。</figcaption>
+  </figure>
+  <p>REVERIE 把"点导航"升级为"目标物定位"：指令是一句高层命令（"去有钓鱼主题的卧室，把黄金船模型拿走"），目标物体多半<strong>不在当前视野内</strong>——模型必须具备<strong>导航 + 视觉指代（object grounding）联合推理</strong>的能力。单一序列解码器无法同时输出导航动作和物体边界框，所以架构必须做<strong>功能分解</strong>：<strong>Navigator</strong>（可当作加了 attention 的序列模型）理解指令中的导航部分、生成到达目标区域的动作序列；Navigator 输出停止指令时激活 <strong>Pointer</strong>（视觉接地模型），接受最终视觉观察 + 完整指令，在视野中预测目标物体的 bounding box。Pointer 内部又是三个注意力子模型——<strong>relation model</strong>（物体间关系，如 "next to"）、<strong>location model</strong>（方位，如 "on level one"）、<strong>model / subject model</strong>（主体属性，如 "picture"）——分别处理指令里三类信息。虽然功能上拆成两个模块，特征层面仍由 <strong>Interaction Model（Bi-LSTM）</strong>融合物体、语言、视觉三路信息；损失上 $L_{\text{nav}}$ 与 $L_{\text{point}}$ 分别算交叉熵再相加，两模块依然端到端联合训练。（全称：REVERIE = Remote Embodied Visual Referring Expression）</p>
+
+  <h3><span class="h3-tick">▸</span>SOON：把"线性时序记忆"换成"结构化空间记忆"</h3>
+  <figure class="p-img">
+    <img src="./vl03-arch/assets/vl03-gbe.png" alt="SOON 的 Graph-based Exploration" loading="lazy">
+    <figcaption>课件原页：SOON 的 Graph-based Exploration（GBE）——把历史记忆从线性时序表示转变为结构化空间表示：即时拓扑地图构建 + 基于图的空间学习；训练采用模仿学习 + 强化学习结合（第四章展开）。</figcaption>
+  </figure>
+  <p>SOON 要求从<strong>任意起始位置</strong>出发，按目标物体及周围场景的描述找目标——对环境的记忆和空间感知要求陡增，一个循环网络的线性状态已经装不下复杂空间信息。GBE 的回答是把记忆"图化"：<strong>即时拓扑地图构建</strong>——探索中动态构建环境的拓扑图，节点 = 访问过的位置，边 = 位置间连通性，给智能体一个关于世界结构的<strong>持久记忆</strong>；<strong>基于图的空间学习器（Graph Learner）</strong>——用 GNN 或 Graph Transformer 在动态构建的地图上编码全局空间上下文，使智能体能够长距离路径规划、发现捷径、制定更高效的探索策略。核心一步：把 Seq2Seq 的序列问题变成图问题——<strong>有拓扑结构，而导航本身就是图上的任务</strong>。</p>
+
+  <h3><span class="h3-tick">▸</span>CVDN：给对话装一个"记得住、会划重点"的记忆</h3>
+  <figure class="p-img">
+    <img src="./vl03-arch/assets/vl03-cvdnbase.png" alt="CVDN 基线模型：对话历史拼接的长序列" loading="lazy">
+    <figcaption>课件原页：CVDN 基线模型——仍是 Seq2Seq，但把整个对话历史（$q_1 \dots a_{t-1}$ 全部 QA 对 + 当前问题/回答 + 初始任务）拼接成一条长序列喂给编码器，encoder 因此拉得非常长，上下文噪声很大。</figcaption>
+  </figure>
+  <figure class="p-img">
+    <img src="./vl03-arch/assets/vl03-cmn.png" alt="CVDN 跨模态记忆网络 CMN" loading="lazy">
+    <figcaption>课件原页：高级模型 Cross-modal Memory Network（CMN）——把所有历史全景画面存进 visual memory、所有对话存进 language memory，再用双重注意力在两个记忆里分别检索相关信息，联合推理（co-reasoning）。</figcaption>
+  </figure>
+  <p><strong>CVDN（Cooperative Vision-and-Dialog Navigation）</strong>的指令是故意模糊的多轮对话（"去有床的那个房间"），模型必须理解并维持<strong>跨越多轮交互的对话上下文</strong>。基线做法（上图）：把对话历史简单拼接成长序列——信息全，但噪声大。高级模型 <strong>CMN</strong> 引入<strong>显式记忆模块</strong>：把一路看到的所有全景画面存进 <strong>visual memory</strong>，把所有对话历史存进 <strong>language memory</strong>；然后用<strong>双重注意力</strong>——根据当前指令去视觉记忆里检索相关画面，拿到画面信息再反过来审视当前文字指令，确保理解正确。这种"语言 ⇄ 视觉来回对账"的能力，让模型可以理解：当前这轮对话里的"往左走"，指的是<strong>两个视觉时间步之前看到的那个交叉口</strong>，而那个交叉口是上一轮对话讨论过的——这就是<strong>联合推理（co-reasoning）</strong>，对<strong>指代消解（co-reference resolution）</strong>和"对话内容与动态环境的实时对齐"至关重要。（SOON 全称：Scenario Oriented Object Navigation）</p>
+
+  <h3><span class="h3-tick">▸</span>HANNA：把"走路"和"知道该不该求助"拆成两个策略</h3>
+  <figure class="p-img">
+    <img src="./vl03-arch/assets/vl03-hanna.png" alt="HANNA 层级化循环神经网络架构" loading="lazy">
+    <figcaption>课件原页：HANNA 的层级化循环神经网络架构——双重策略网络（导航策略 $\pi_{\text{nav}}$ + 求助策略 $\pi_{\text{ask}}$）+ 记忆增强组件与好奇心驱动损失。</figcaption>
+  </figure>
+  <p>HANNA 引入全新的<strong>元决策（meta-decision）</strong>维度：智能体不仅决定"怎么走"，还要判断"我是不是迷路了、该不该向 Anna 求助"——这要求模型对<strong>自身决策的不确定性</strong>建模。解法是<strong>层级化循环神经网络</strong>：<strong>双重策略网络</strong>——导航策略 $\pi_{\text{nav}}$ 只管移动动作，求助策略 $\pi_{\text{ask}}$ 只管是否向 Anna 发起请求；"做什么"与"是否知道自己该做什么"两个层级的决策被明确分离。<strong>记忆增强组件</strong>——记忆系统存储相似情境下的历史状态与行为，配合一个<strong>好奇心驱动</strong>的损失函数：惩罚重复过去的错误（执行曾执行过的动作就追加惩罚）、鼓励探索未尝试的动作。这个设计直接帮 $\pi_{\text{ask}}$ 学会识别"我陷入了无效循环"——从而判断请求帮助的最佳时机。</p>
+  <p>运行状态机也清晰：<strong>Inter-task（迷路评估）</strong>——自主探索时持续综合当前景象（current view）与之前动作（previous action），一旦发现没有进展就触发求助；<strong>Intra-task（跟随导航）</strong>——收到 Anna 的子任务指令与目标图片（target view）后，全力对比当前景象与目标图片，经多模块 attention 融合文字与视觉信息、判断与目标的差距和方向，softmax 输出动作；完成小任务后再切回自主导航。</p>
+
+  <div class="callout deeper">
+    <div class="co-title">📐 与站内课程的坐标</div>
+    <p>四个模型各补一种能力，且每种能力在自动驾驶线里都有对应岗位：<strong>Navigator-Pointer 的功能分解 ↔ 老王课"行为决策给出意图、规划模块生成轨迹"的分工</strong>；SOON 的拓扑建图 ↔ Course 04 的拓扑路径与粗定位；CMN 的双记忆检索 ↔ 感知-预测-决策链条里"用历史先验修正当前判断"；HANNA 的元决策 ↔ 系统的"降级/接管"判定——评估自身不确定性本身就是决策。</p>
+  </div>
+</section>
+
+<!-- ============ ④ Transformer ============ -->
+<section id="sec4">
+  <div class="sec-head"><span class="sec-num">04</span><h2>Transformer 登场：克服长程依赖</h2></div>
+
+  <p>无论 Seq2Seq 还是融合模型，前面所有模型都有一个共同点：<strong>编码-解码结构 + RNN 系的顺序处理</strong>。而具身智能体要理解并记忆的是<strong>长序列信息</strong>——复杂的长指令 + 探索积累的漫长视觉历史。RNN/LSTM 把历史压缩成固定维度隐藏状态的做法，在<strong>长程依赖（long-range dependencies）</strong>面前遭遇"遗忘"：早期关键信息逐渐衰减，形成信息瓶颈。这也是为什么 Seq2Seq 之后的模型几乎都引入了 attention——它能有效缓解"关注不到早期历史"的问题。</p>
+
+  <p>2017 年《Attention Is All You Need》提出的 Transformer 则干脆<strong>摒弃循环与卷积</strong>，只靠<strong>自注意力（self-attention）</strong>建模序列：并行计算大幅提升训练效率，更关键的是——处理序列中任何一个元素时，都能<strong>直接关注所有其他元素</strong>，完美解决长程依赖。对 VLN 的意义：智能体决定下一步时可以<strong>同时"回顾"完整指令和整个已走过的路径历史</strong>——高效捕捉"回到你之前经过的那个红色沙发"这类远距离指代，并匹配历史轨迹中早期的关键视觉线索。</p>
+
+  <figure class="p-img">
+    <img src="./vl03-arch/assets/vl03-transformerarch.png" alt="Transformer 拆解" loading="lazy">
+    <figcaption>课件原页：Transformer 结构——N 个 encoder 堆叠 + N 个 decoder 堆叠；核心是 Multi-Head Attention，配合 Add & Norm、Position-wise Feed-Forward 与位置编码。</figcaption>
+  </figure>
+
+  <div class="pt-list">
+    <span><strong>BERT 与 GPT 的分工</strong>：BERT 只取 Transformer 的 encoder，强调对语言<strong>编码/理解</strong>（预训练任务是 masked language modeling）；GPT 用 decoder，强调语言<strong>生成</strong>（next token prediction）。VLN 需要的是"理解指令 + 理解场景"，所以主战场在 encoder 一侧的 BERT</span>
+    <span><strong>多头注意力的意外收获</strong>：讲师提到在 VLN 里发现 multi-head 的不同 head 会自发分工——有的 head 聚焦<strong>动作</strong>信息、有的聚焦<strong>物体属性</strong>、有的聚焦<strong>空间方向</strong>。指令里本来就混着这几类信息，多头机制天然提供了"分头关注"的容量</span>
+  </div>
+
+  <figure class="demo">
+    <figure class="p-img"><img src="./vl03-arch/assets/demo-shots/svg-attn.png" alt="动图 svg-attn" loading="lazy"><figcaption>动图 svg-attn（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+    <figcaption>动图 1 · RNN 信息瓶颈 vs 自注意力全局视角：Transformer 解锁"回看完整历史"的能力</figcaption>
+  </figure>
+<figure class="p-img"><img src="./vl03-arch/assets/demo-shots/svg-attn2.png" alt="动图 svg-attn2" loading="lazy"><figcaption>动图 svg-attn2（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+</section>
+
+<!-- ============ ⑤ RecBERT vs HAMT ============ -->
+<section id="sec5">
+  <div class="sec-head"><span class="sec-num">05</span><h2>两条历史路线：Recurrent VLN-BERT vs HAMT</h2></div>
+
+  <figure class="p-img">
+    <img src="./vl03-arch/assets/vl03-bertconflict.png" alt="BERT 迁移到 VLN 的根本矛盾" loading="lazy">
+    <figcaption>课件原页：BERT→Recurrent VLN-BERT 的根本矛盾——BERT 为静态完整文本设计，双向注意力"非时间性"；VLN 是部分可观察马尔可夫决策过程（POMDP），状态随时间动态演变、未来观测依赖历史行动。</figcaption>
+  </figure>
+
+  <p>把 BERT 迁移到 VLN 有一个根本矛盾：<strong>BERT 被设计用来理解静态、完整的文本片段</strong>，双向注意力本质上"非时间性"；而 VLN 是典型的<strong>部分可观察马尔可夫决策过程（POMDP）</strong>——智能体状态随时间动态演变，未来观测依赖历史行动。标准 BERT 没有处理这种"逐步演变、依赖历史"的状态化任务的内在机制。Recurrent VLN-BERT 的答案是：<strong>把循环功能引入 Transformer 内部</strong>，而不是像传统方法那样在外部附加一个 LSTM。</p>
+
+  <figure class="p-img">
+    <img src="./vl03-arch/assets/vl03-recbert.png" alt="Recurrent VLN-BERT 模型结构" loading="lazy">
+    <figcaption>课件原页：Recurrent VLN-BERT——State token（ST）与语言 token、视觉 token 一起进入 Multi-Layer Transformer；语言走 self-attention 路，视觉-语言走 cross-attention 路，ST 在时间维度上滚动传递。</figcaption>
+  </figure>
+
+  <p>核心机制是 <strong>State token（ST）</strong>：时间步 $t$ 的 Transformer 输入由四部分组成——上一时刻的状态 token $s_{t-1}$、语言指令 token、视觉场景 token、物体信息。输出更新后的 $s_t$ 传给下一时刻，动作分布同时输出：</p>
+  <div class="formula-box">$$h_t,\ \pi_t \;=\; \text{VLN-BERT}\big(\underbrace{s_{t-1}}_{\text{历史状态}},\; \underbrace{x_t}_{\text{指令}},\; \underbrace{\tilde{O}_t}_{\text{全景}},\; \underbrace{O_t}_{\text{观测}}\big)$$
+    <div class="f-cap">把 RNN 的"状态沿时间传递"搬进 Transformer 内部：ST 既保留历史状态信息，又不断吸收当前视觉与语言信息，丰富程度随时间增长</div>
+  </div>
+  <p>数学过程分两阶段：<strong>初始化</strong>——一次性读完全部指令，理解任务总体目标，形成初始状态；<strong>导航</strong>——每步把（当前记忆 $s_{t-1}$ + 原始指令 + 当前看到的画面）打包送给 VLN-BERT，决定下一步动作并更新记忆。这个"不断重新评估所有已知信息、更新记忆"的过程就是 Recurrent 的含义——第一次让 Transformer/BERT 能处理 VLN 这种状态化任务。</p>
+
+  <h3><span class="h3-tick">▸</span>HAMT：直面瓶颈，分而治之</h3>
+  <figure class="p-img">
+    <img src="./vl03-arch/assets/vl03-hamt.png" alt="HAMT 结构图" loading="lazy">
+    <figcaption>课件原页：History-Aware Multimodal Transformer（HAMT）——Multi-level Encoding 把历史分三层编码：view-level（每个视角图像用 ViT）→ panoramic-level（同一时刻内各视角交互）→ temporal-level（跨时刻融合），再与语言 Transformer、当前观测 Transformer 一起汇入 Cross-modal Transformer Encoder 融合，由 Action Prediction 输出动作。</figcaption>
+  </figure>
+  <p>HAMT（History-Aware Multimodal Transformer）选择了另一条路：<strong>显式保留完整、未压缩的历史</strong>，用分层注意力解决"全塞进去"的二次方复杂度——<strong>view level</strong>：全景观测里的每张单视角图像各自过 ViT 编码；<strong>panoromic level</strong>：同一时刻内部的各视角图像做注意力交互，得到该时刻更全面的上下文；<strong>temporal level</strong>：把 $t=0,1,2\dots$ 各时刻的表示在时间维度上统一编码——时间与空间全部捕捉，这就是 "History-Aware" 的含义。全部历史表示再与语言 Transformer、当前观测 Transformer 的输出汇入跨模态 Transformer Encoder 融合，最终由 Action Prediction 输出动作。</p>
+  <p>模型大了、训练难了——单靠导航的模仿学习任务喂不饱它。HAMT 在<strong>没有额外标注</strong>的情况下引入一组<strong>辅助代理任务（auxiliary tasks）</strong>：单步动作预测（标准模仿学习）、<strong>空间关系预测</strong>（预测同一全景图中两个视图的相对空间关系，逼模型学会 3D 空间内在知识）、以及 masked language modeling / masked image modeling / instruction-text matching 等跨模态子任务。</p>
+
+  <figure class="p-img">
+    <img src="./vl03-arch/assets/vl03-hamtvsrec.png" alt="HAMT 与 RecBERT 对比" loading="lazy">
+    <figcaption>课件原页：HAMT vs RecBERT——隐式压缩（state token，高效但信息有损）vs 显式建模（分层注意力，完整但计算量大）；训练范式上 RecBERT 依赖 PREVALENT 式图文动作三元组预训练，HAMT 靠端到端多任务自监督。</figcaption>
+  </figure>
+
+  <div class="callout deeper">
+    <div class="co-title">💡 深入理解：一条"压缩换效率" vs "完整换算力"的经典取舍</div>
+    <p>两种模型都成功把"为静态文本设计的 Transformer"用在了动态有状态的导航任务上，但路线截然相反：RecBERT 用一个巧妙的循环状态 token 把历史<strong>高效压缩并传递</strong>，保持计算效率，并完美融入"预训练-微调"范式——它证明了给无状态架构加一个小部件就能适应状态化决策；HAMT 则直面信息瓶颈，用分层注意力<strong>分而治之</strong>，实现对完整未压缩历史的高效建模——代价是历史越长编码量越大，且需要一套多任务自监督来喂饱大模型。这对取舍与工程界的"增量状态 vs 全量重算"是同一道题。</p>
+  </div>
+</section>
+
+<!-- ============ ⑥ 演化总结 ============ -->
+<section id="sec6">
+  <div class="sec-head"><span class="sec-num">06</span><h2>演化总结：从序列转换器到具身智能体</h2></div>
+
+  <figure class="p-img">
+    <img src="./vl03-arch/assets/vl03-evolution.png" alt="VLN 模型的演化三阶段" loading="lazy">
+    <figcaption>课件原页：VLN 模型演化的三个阶段——初期改训练方法与数据策略、中期做架构创新、转型期换 Transformer 底座。</figcaption>
+  </figure>
+
+  <table class="steps">
+    <thead><tr><th>阶段</th><th>时间</th><th>主旋律</th><th>代表</th></tr></thead>
+    <tbody>
+      <tr><td><strong>初期</strong></td><td>2018–2019</td><td>固定 LSTM 架构上，靠<strong>训练方法</strong>（RL/RCM）与<strong>数据策略</strong>（Speaker-Follower 数据增强）增强基础导航能力</td><td>Seq2Seq、Speaker-Follower、RCM</td></tr>
+      <tr><td><strong>中期</strong></td><td>2019–2022</td><td>任务变复杂，重点转向<strong>架构创新</strong>：目标物定位（REVERIE）、空间记忆（SOON）、对话理解（CVDN）、元认知（HANNA）——模型在结构上<strong>模块化、图化、记忆化、层级化</strong></td><td>Navigator-Pointer、GBE、CMN、HANNA 架构</td></tr>
+      <tr><td><strong>转型期</strong></td><td>2021–至今</td><td><strong>Transformer 成为新基础架构</strong>，其序列处理能力本身就是根本性增强；针对导航特性（时序性、长历史、多尺度）特化 Transformer</td><td>VLN-BERT、HAMT、DUET</td></tr>
+      <tr><td><strong>其后</strong></td><td>2022–2025</td><td>DUET（基于图的 Transformer）之后：数据增广刷分 → 2023 年起 LLM 入场（NavGPT / NaVid，第六章）→ 2025 年进入真机 robotics 阶段（第八章）</td><td>ScaleVLN 等数据增广、GPT / LLM 系（NavGPT 等）</td></tr>
+    </tbody>
+  </table>
+
+  <div class="summary-grid">
+    <div class="sum-card">
+      <div class="s-num">要点 1</div>
+      <div class="s-title">Seq2Seq 是骨架也是靶子</div>
+      <p>语言 / 视觉双编码器 + 动作解码器，$\pi(A|I,O)=\prod_i P(a_i|a_{&lt;i},I,O_i)$，softmax 在 $k+1$ 个候选上做选择题。它奠定了"编码-融合-决策"的骨架，也留下信息瓶颈、暴露偏差、泛化差三重局限。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 2</div>
+      <div class="s-title">VLN 不是翻译：动作改写输入</div>
+      <p>机器翻译的输出不影响输入，VLN 的动作决定下一步看什么——交互式 POMDP vs 静态输入的根本错位，是所有后续架构创新的起点：显式记忆 + 复杂融合。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 3</div>
+      <div class="s-title">任务驱动的四种架构回应</div>
+      <p>REVERIE → Navigator-Pointer 功能分解（L_nav + L_point 联合训练）；SOON → 图化记忆（拓扑地图 + Graph Learner）；CVDN → 双记忆 + 双重注意力做指代消解；HANNA → 双策略网络 + 好奇心损失判断求助时机。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 4</div>
+      <div class="s-title">Transformer 的两条历史路线</div>
+      <p>RecBERT：state token 在 Transformer 内部滚动，隐式压缩历史，轻量高效、融入预训练范式；HAMT：view→panoramic→temporal 分层显式编码完整历史，配辅助任务端到端训练。"压缩换效率" vs "完整换算力"。</p>
+    </div>
+  </div>
+
+  <div class="callout good">
+    <div class="co-title">📝 作业与预习</div>
+    <p>本章配套 <strong>Project 2（预习资料）</strong>：Habitat 模拟器与 VLN-CE——为第四章"学习范式"的 IL/RL 实验打底；同时第三章各模型的原论文（REVERIE、SOON、CVDN、Help Anna!、VLN-BERT、HAMT）都值得精读一遍实验部分，对照本章的"任务→架构"因果链验证理解。</p>
+  </div>
+
+  <h3><span class="h3-tick">▸</span>思考题</h3>
+  <ol class="pts">
+    <li>把 $p=[0.1, 0.8, 0.05, 0.05]$ 分别用 sampling / greedy / beam search 三种方式决策，各自可能走出什么样的轨迹？哪种最适合评测（SR/SPL），哪种最适合探索？</li>
+    <li>Teacher forcing 在训练时不累积误差，推理时误差却会滚雪球——请推导：一个步长 $T$、单步错误率 $\epsilon$ 的策略，最坏情况下偏离真值路径的期望规模如何随 $T$ 增长？DAgger（第四章）如何打断这个循环？</li>
+    <li>REVERIE 为什么必须拆成两个模块而不能让单一解码器"顺便"输出边界框？功能拆解之后，Interaction Model 又为什么仍然必要？</li>
+    <li>SOON 把记忆"图化"之后，哪些原来 Seq2Seq 做不到的操作变得可能了？（提示：回退、绕圈检测、全局最短路）</li>
+    <li>CMN 的双重注意力"语言查视觉、视觉再查语言"与简单的 cross-attention 有什么区别？"往左走"指代两个时间步前的交叉口，这个指代在两个记忆里分别以什么形式存在？</li>
+    <li>RecBERT 的 state token 与 HAMT 的分层显式编码，分别对应"压缩换效率"与"完整换算力"。如果导航任务从 5 步拉长到 50 步（R4R / 长指令场景），两条路线各会遇到什么新问题？</li>
+  </ol>
+</section>
+
+
+</section></main>
+<header class="hero"><div class="container"><div class="kicker">04 · 视觉语言导航 VLN</div><h1>学习范式：模仿学习、强化学习与 SFT+RFT 现代综合范式</h1><p class="sub">架构决定"能理解什么"，学习范式决定"能学会什么"。本章先把 VLN 形式化为 <strong>POMDP</strong>，再沿一条"问题驱动的演进链"讲清两大学习范式：<strong>行为克隆</strong>简单高效却撞上分布偏移——一步小错进入 OOD 状态，误差雪球越滚越大（最坏 $O(T^2\epsilon^2)$）；<strong>数据增强</strong>（Speaker-Follower）像"给模型打疫苗"缓解分布偏移，但天花板仍在——永远无法超越专家；于是<strong>强化学习</strong>登场，真正的难题变成奖励设计——几何奖励教出"抄近道"的智能体，RCM 用"从路径能否重构出指令"这个反转问题把奖励和语义一致性挂钩；最终走向现代综合范式 <strong>SFT（教什么是对的）+ RFT（教犯错后怎么办）</strong>，VLN-R1 用时间衰减奖励与 GRPO 把这套范式搬到大模型上。</p><div class="badges"><span class="badge">POMDP 形式化</span><span class="badge">分布偏移 → 数据增强疫苗</span><span class="badge">奖励设计：外在 + 内在</span><span class="badge">SFT + RFT / GRPO</span></div></div></header>
+<main class="container has-math"><section>
+
+
+<!-- ============ ① POMDP 与 VLA ============ -->
+<section id="sec1">
+  <div class="sec-head"><span class="sec-num">01</span><h2>从感知到行动：POMDP 形式化与 VLA 模型</h2></div>
+
+  <p>前两章解决的是"如何看懂和听懂"——序列模型与融合模型把指令和视觉对齐，让智能体"理解"环境与任务。但<strong>仅仅理解远远不够</strong>：能把"左转，穿过拱门"和画面里的拱门关联起来的模型，并不天然知道如何生成一连串正确的动作（前进 → 左转 30° → 前进）去物理执行它。本章转向<strong>策略学习（Policy Learning）</strong>——策略是智能体的"大脑"，根据历史信息与当前感知决定下一步行动。</p>
+
+  <figure class="p-img">
+    <img src="./vl04-learning/assets/vl04-pomdp.png" alt="VLN 形式化为 POMDP" loading="lazy">
+    <figcaption>课件原页：VLN 形式化为 POMDP——状态空间 S、动作空间 A、观测空间 O、转移概率 T、奖励函数 R、策略 π 六要素，明确考虑"智能体无法完全感知环境真实状态"。</figcaption>
+  </figure>
+
+  <p>系统研究策略学习之前，需要一个精确的数学框架。VLN 本质是<strong>不确定性下的序列决策问题</strong>，最适合的描述是<strong>部分可观察马尔可夫决策过程（POMDP）</strong>——标准 MDP 的推广，明确考虑智能体无法完全感知环境真实状态，与 VLN 的现实设定高度吻合。按讲师的讲法把六件套逐一落到 VLN 上：</p>
+  <table class="steps">
+    <thead><tr><th>要素</th><th>含义</th><th>在 VLN 中的具体形态</th></tr></thead>
+    <tbody>
+      <tr><td>状态 $S$</td><td>环境真实状态</td><td>智能体在 3D 场景中的真实位姿与环境布局（部分不可观察）</td></tr>
+      <tr><td>动作 $A$</td><td>可执行的动作集合</td><td>离散：从候选节点中选一个（R2R）；连续：输出<strong>线速度 + 角速度</strong>（VLN-CE）</td></tr>
+      <tr><td>观测 $\Omega$</td><td>智能体能感知到的部分</td><td>当前视角 / 全景的 RGB（-D）图像 + 指令文本 + 历史信息（过去的动作与观测序列）</td></tr>
+      <tr><td>转移 $T$</td><td>$T(s' \mid s, a)$</td><td>执行动作后进入哪个状态——在模拟器中由<strong>物理引擎</strong>决定</td></tr>
+      <tr><td>奖励 $R$</td><td>什么是好行为、什么是坏行为</td><td>任务成功 / 进度 / 指令匹配度（第⑤节展开）</td></tr>
+      <tr><td>策略 $\pi$</td><td>最终希望学习的目标</td><td>把智能体所能获取的所有信息（历史 / 视觉 / 语言）映射到下一个动作 $\pi(a_t \mid o_t, a_{t-1}, \dots, o_0)$——第②~⑥节的三种学习范式学的都是它</td></tr>
+    </tbody>
+  </table>
+
+  <figure class="p-img">
+    <img src="./vl04-learning/assets/vl04-vla.png" alt="VLA 模型的兴起" loading="lazy">
+    <figcaption>课件原页：范式转变——被动 VLM（视觉-语言模型，理解型）→ 主动 VLA（视觉-语言-动作模型，决策型）：感知 + 语言 + 动作统一在端到端框架内。</figcaption>
+  </figure>
+
+  <div class="callout deeper">
+    <div class="co-title">💡 深入理解：VLA 为什么是"根本性飞跃"</div>
+    <p>LLM 与 VLM 的成功催生了一个完美契合 POMDP 框架的新模型类别——<strong>视觉-语言-动作模型（Vision-Language-Action, VLA）</strong>。传统 VLM 做 VQA、图像描述，是被动的感知模型；VLA 被明确设计用于<strong>生成动作</strong>，是主动的决策模型。对 VLN 而言，VLA 不只是新术语，它标志着从纯粹的表征学习到<strong>具身控制</strong>的跨越——也解释了为什么 2023 年后 VLN 论文几乎全部以 LLM/VLA 为底座（第六章展开）。</p>
+  </div>
+</section>
+
+<!-- ============ ② 两大范式 ============ -->
+<section id="sec2">
+  <div class="sec-head"><span class="sec-num">02</span><h2>两大核心范式：IL vs RL，与一条演进逻辑</h2></div>
+
+  <figure class="p-img">
+    <img src="./vl04-learning/assets/vl04-ilvsrl.png" alt="IL 与 RL 两种范式对比" loading="lazy">
+    <figcaption>课件原页：IL vs RL 对比——核心区别（学专家的策略 vs 最大化奖励）、数据来源（专家数据集 vs 环境持续交互）、本质挑战（分布偏移 vs 探索与奖励设计）。</figcaption>
+  </figure>
+
+  <p><strong>模仿学习（Imitation Learning, IL）</strong>：通过模仿专家行为学策略——VLN 里的"专家"是提供高质量路径与指令的人类标注员，或仿真器里算出的最短路径。它把策略学习简化成标准监督学习（观测当特征、专家动作当标签），数据高效，能以远少于 RL 的交互次数学到一个不错的初始策略（热启动）。短板同样清楚：专家数据有限、策略上限受限于专家水平、<strong>分布偏移</strong>下误差迅速积累。</p>
+  <p><strong>强化学习（Reinforcement Learning, RL）</strong>：智能体与环境持续交互、主动收集数据，不需要专家标注；目标是最大化累积奖励——策略<strong>有可能超越专家</strong>；探索广阔状态空间带来鲁棒性与"从错误中恢复"的能力。代价：样本效率低（需要海量交互）、<strong>奖励函数设计困难</strong>、VLN 状态空间大导致随机探索很难有效学习。</p>
+
+  <p>纵观 VLN 学习方法的发展史，讲师强调它不是技术堆砌，而是一条<strong>问题驱动的迭代链</strong>：</p>
+  <table class="steps">
+    <thead><tr><th>阶段</th><th>发生了什么</th><th>推动力</th></tr></thead>
+    <tbody>
+      <tr><td>① 模仿学习起步</td><td>R2R 自带大量"指令-专家路径"对，完美契合监督学习——Seq2Seq 基线用<strong>行为克隆</strong>逐步模仿专家动作</td><td>数据形态与监督学习天然契合</td></tr>
+      <tr><td>② 缺陷暴露</td><td><strong>分布偏移</strong>成致命伤：训练只见过专家的完美路径，测试时一步小偏差就进入从未见过的状态，误差像雪球越滚越大，导航失败</td><td>根本性缺陷成为领域发展的关键矛盾</td></tr>
+      <tr><td>③ 引入强化学习</td><td>RL 允许自由探索、学会从错误中恢复——但纯 RL <strong>样本效率太低</strong>，训练成本高</td><td>解决分布偏移的新工具带来新问题</td></tr>
+      <tr><td>④ 混合范式</td><td>先 IL（监督微调 SFT）快速掌握基本能力、拿到好初始策略，再 RL（强化微调 RFT）在交互环境中进一步优化——<strong>SFT + RFT 成为当前主导范式</strong></td><td>两种范式互补，取长补短</td></tr>
+    </tbody>
+  </table>
+
+  <figure class="demo">
+    <figure class="p-img"><img src="./vl04-learning/assets/demo-shots/svg-ilrl.png" alt="动图 svg-ilrl" loading="lazy"><figcaption>动图 svg-ilrl（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+    <figcaption>动图 1 · 模仿学习 vs 强化学习：两种学习循环的运转方式与各自的天花板</figcaption>
+  </figure>
+</section>
+
+<!-- ============ ③ 行为克隆 ============ -->
+<section id="sec3">
+  <div class="sec-head"><span class="sec-num">03</span><h2>模仿学习：行为克隆（BC）与它的死穴</h2></div>
+
+  <figure class="p-img">
+    <img src="./vl04-learning/assets/vl04-bc.png" alt="行为克隆" loading="lazy">
+    <figcaption>课件原页：行为克隆——最小化模型预测与专家动作的差异（交叉熵损失 $L_{\text{BC}}(\theta) = -\sum \log \pi_\theta(a_t \mid o_t)$）；VLN 首选范式为 Seq2Seq + teacher forcing。</figcaption>
+  </figure>
+
+  <p>行为克隆把"学策略"变成"学分类"：输入当前观测 $o_t$（结合指令），输出动作，与专家动作算交叉熵损失。初代 R2R 序列模型全部采用这个形式，并配合 <strong>teacher forcing（教师强制）</strong>：训练时不管模型上一步预测了什么，每一步都强制基于<strong>专家的正确历史</strong>预测下一步——把整条轨迹的规划拆成一系列独立的逐步监督问题，每个动作都有真值可算 loss。</p>
+
+  <figure class="p-img">
+    <img src="./vl04-learning/assets/vl04-shift.png" alt="分布偏移与级联误差" loading="lazy">
+    <figcaption>课件原页：分布偏移（Distribution Shift）与累积误差（Compounding Errors）——核心缺陷：训练与测试的分布不匹配（训练 on-policy with expert vs 测试 on-policy with $\pi_\theta$）；级联误差"一步错，步步错"的雪球曲线（专家轨迹 $P_{\text{expert}}$ vs 智能体轨迹 $P_{\pi_\theta}$）。</figcaption>
+  </figure>
+
+  <h3><span class="h3-tick">▸</span>死穴：分布偏移与误差二次方理论</h3>
+  <p>讲师用"被老师牵着手走路的学生"作比：训练时 agent 像永远不走错路的学生——它见过的所有观测都来自<strong>专家策略</strong>生成的状态分布（on-policy with expert）；测试时没有专家引导，必须按<strong>自己的预测</strong>进入下一个状态（on-policy with $\pi_\theta$）。只要学到的策略不完美——实践中必然不完美——两个分布就产生偏差：<strong>分布偏移（distribution shift）</strong>。级联误差随即启动恶性循环：$t$ 步一个小错 $\hat{a}_t \ne a_t^\star$ → 进入偏离专家轨迹的状态 $o_{t+1}$，训练数据里几乎没有这种状态的信息（<strong>OOD，out of distribution</strong>）→ 模型面对陌生观测更难决策 → 下一步出错的概率大增 → 被带到更 OOD 的状态……微小初始误差不断放大，整条轨迹彻底失败。</p>
+
+  <div class="formula-box">$$\text{累计误差} \;\sim\; O\big(T^2 \epsilon^2\big) \qquad (\text{轨迹长度 } T,\ \text{每步模仿误差 } \epsilon)$$
+    <div class="f-cap">误差的二次方理论：单步预测精度再高，误差随轨迹长度平方级放大——纯 BC 在长程导航中注定脆弱，这是 VLN 必须超越简单模仿学习的根本原因</div>
+  </div>
+<figure class="p-img"><img src="./vl04-learning/assets/demo-shots/svg-snow.png" alt="动图 svg-snow" loading="lazy"><figcaption>动图 svg-snow（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+</section>
+
+<!-- ============ ④ Speaker-Follower ============ -->
+<section id="sec4">
+  <div class="sec-head"><span class="sec-num">04</span><h2>对策一：Speaker-Follower 数据增强——给模型"打疫苗"</h2></div>
+
+  <p>缓解分布偏移的思路直白而巧妙：<strong>让模型在训练阶段就"见识"更多由自己犯错导致的状态</strong>——训练时学会了从不完美状态中恢复，测试时遇到类似情况就不会手足无措。这催生了 RL 出现之前 VLN 最重要的方向：<strong>数据增强（Data Augmentation）</strong>。其目标不只是增加样本数量，更是<strong>模拟测试时可能出现的 OOD 状态分布，缩小训练与测试的分布差距</strong>。</p>
+
+  <figure class="p-img">
+    <img src="./vl04-learning/assets/vl04-sf.png" alt="Speaker-Follower 模型架构" loading="lazy">
+    <figcaption>课件原页：Speaker-Follower 全流程——Speaker Training（真实路径+人类指令训练"看图说话"模型）→ AI-Follower 跨模态动作增强（合成指令参与训练，含 student forcing）→ 测试期语用推理（pragmatic inference 重排序）。</figcaption>
+  </figure>
+
+  <p><strong>Speaker-Follower</strong> 是 VLN 最具影响力的早期数据增强框架，包含两个模型：<strong>Follower</strong> 是导航智能体（带注意力机制的 Seq2Seq，把指令"翻译"成动作序列）；<strong>Speaker</strong> 完成逆向任务——给定一条导航路径（视觉观测与动作序列），<strong>生成描述这条路径的自然语言指令</strong>，本质是"看图说话"，只不过"图"是一段动态的导航经历。概率化表述下两者恰好互逆：Follower 学 $P(\text{路径} \mid \text{指令})$，Speaker 学 $P(\text{指令} \mid \text{路径})$。</p>
+
+  <p>Speaker 驱动的数据增强四步走：<strong>① 路径采样</strong>——在导航图中采新起点终点、生成最短路径；<strong>② 合成指令生成</strong>——预训练好的 Speaker 对每条新路径生成合成指令（greedy / beam search）；<strong>③ 数据集合成</strong>——构造含数千条新"合成指令 + 路径"对的增强数据集；<strong>④ 混合训练</strong>——合成数据与原始数据一起训练 Follower。</p>
+
+  <div class="pt-list">
+    <span><strong>Student forcing</strong>：Follower 训练的巧思——与 teacher forcing 相对，训练时从<strong>模型自身输出分布</strong>中采样动作来决定下一个状态（损失仍按专家动作计算），逼模型学会"从自己的错误中恢复"</span>
+    <span><strong>不完美的老师</strong>：Speaker 生成的指令天然带偏差噪声，但这恰恰是训练价值所在——增强路径本身仍是最佳路径，"不完美"来自指令侧（同一个最优轨迹本来就可以有多种说法，R2R 每条路径配 3 条人类标注正是这个道理）</span>
+    <span><strong>回译式自举</strong>：类似机器翻译的 back-translation——更好的 Speaker 产生更有用的合成指令，其上训练出更好的 Follower；还能想象用改进后的 Follower 探索更优路径来反哺 Speaker。这不是一次性技巧，而是可推广的<strong>自举机制</strong></span>
+    <span><strong>语用重排序（pragmatic inference）</strong>：推理期用法——Follower 先用 beam search 生成 $k$ 条候选轨迹，再让 Speaker 逐条打分（给定该路径时生成原始指令的对数概率——"这条路径对指令的解释有多好"），最终选语言分最高而非初始概率最高的路径</span>
+  </div>
+
+  <figure class="p-img">
+    <img src="./vl04-learning/assets/vl04-vaccine.png" alt="疫苗接种比喻" loading="lazy">
+    <figcaption>课件原页：VLN 数据增强的本质作用（疫苗接种比喻）——行为克隆的"无菌环境"缺乏抵抗力 → 数据增强技术 = 注入疫苗（受控的 OOD 暴露）→ 产生"感染与恢复"记忆 → 免疫力 = 鲁棒性与泛化能力提升。</figcaption>
+  </figure>
+
+  <div class="callout deeper">
+    <div class="co-title">💡 深入理解：疫苗接种比喻</div>
+    <p>行为克隆 = 在<strong>无菌环境</strong>中成长——对真实世界的"病菌"（OOD 状态）毫无抵抗力，测试中遇到微小误差就引发严重"感染"（误差累积）。数据增强（Speaker-Follower）= <strong>有控制地注射疫苗</strong>：训练阶段刻意把模型暴露在"减毒/灭活病菌"面前——设计好的偏离专家轨迹的次优状态、视觉被扰动的状态与路径。反复学习处理这些有噪声的增强样本，模型逐步建立起对 OOD 状态的<strong>免疫力</strong>：测试中因自身小错误偏离轨迹时，遇到的状态与训练见过的增强数据相似，就能调用已学知识纠正偏差，阻止小错演变成灾难。<strong>数据增强不是简单的加数量技巧，而是针对分布偏移这一根本问题的靶向疗法</strong>——而且不引入强化学习的复杂性。老王课里"先用 MATLAB 建立理解再上 C++"的两次作业设计、轨迹优化里的"先用简单约束热身再加难约束"，是同一个教育学的疫苗逻辑。</p>
+  </div>
+</section>
+
+<!-- ============ ⑤ 强化学习与 RCM ============ -->
+<section id="sec5">
+  <div class="sec-head"><span class="sec-num">05</span><h2>强化学习与奖励设计：RCM 案例研究</h2></div>
+
+  <p>数据增强缓解了 BC 的分布偏移，但模仿学习的<strong>天花板</strong>仍在：永远无法超越专家，对真正新颖的情况泛化有限。让智能体拥有真正的<strong>探索、试错、从错误中恢复</strong>的能力，就要靠强化学习——目标不再是模仿专家，而是找到最大化<strong>期望长期累积奖励（回报）</strong>的最优策略 $\pi^\star$。</p>
+
+  <figure class="p-img">
+    <img src="./vl04-learning/assets/vl04-return.png" alt="强化学习：奖励与折扣回报" loading="lazy">
+    <figcaption>课件原页：RL 的"奖励引导 + 试错学习"框架与折扣累积回报 $G_t = R_{t+1} + \gamma R_{t+2} + \gamma^2 R_{t+3} + \dots = \sum_k \gamma^k R_{t+k+1}$。</figcaption>
+  </figure>
+
+  <div class="formula-box">$$G_t \;=\; R_{t+1} + \gamma R_{t+2} + \gamma^2 R_{t+3} + \dots \;=\; \sum_{k=0}^{\infty} \gamma^k R_{t+k+1}$$
+    <div class="f-cap">折扣累积回报：$\gamma \in [0,1)$ 为折扣因子——$\gamma$ 小则智能体短视（偏好即时奖励），$\gamma \to 1$ 则更有远见（愿为未来更大奖励牺牲眼前利益）；它同时是"拖延惩罚"：越晚完成任务、后面奖励打折越多，激励 agent 尽快到达。实验中常取 $0.9$，"未来的一百块不如今天的九十五块实在"</div>
+  </div>
+
+  <figure class="p-img">
+    <img src="./vl04-learning/assets/vl04-rlalgo.png" alt="强化学习算法" loading="lazy">
+    <figcaption>课件原页：VLN 中普及度较高的 RL 算法——价值函数方法（$V^\pi(s)$ 状态价值 / $Q^\pi(s,a)$ 动作价值）与策略梯度方法（$\nabla_\theta J(\theta) = \mathbb{E}_\pi[\sum_t \nabla_\theta \log \pi_\theta(a_t|s_t) \cdot R_t]$）。</figcaption>
+  </figure>
+
+  <div class="pt-list">
+    <span><strong>价值函数方法</strong>：$V^\pi(s)$ = 遵循策略 $\pi$ 时从状态 $s$ 出发的期望回报（衡量"处在 s 好不好"）；$Q^\pi(s,a)$ = 在 $s$ 采取 $a$ 后继续遵循 $\pi$ 的期望回报（衡量"这一步走得好不好"）——Q-learning 等算法的地基</span>
+    <span><strong>策略梯度方法</strong>：不间接学价值函数，直接参数化优化策略——采样完整轨迹，回报高就增大轨迹中所有动作被选中的概率，回报低就减小。梯度公式直观体现"用结果好坏评判过程每一步"；因直接优化策略，在 VLN 中应用极广</span>
+    <span><strong>Actor-Critic</strong>：策略梯度 + 价值函数结合——Actor 负责执行具体动作，Critic 负责评估 Actor 的动作（不直接决策，只告诉 Actor"这一步做得好不好"）；评价比整条轨迹的回报方差更低，学习更稳定高效</span>
+  </div>
+
+  <h3><span class="h3-tick">▸</span>真正的难题：奖励函数设计</h3>
+  <p>把 RL 用进 VLN，最大的挑战不是选哪种算法，而是<strong>设计有效的奖励函数</strong>——它是智能体唯一的学习信号，定义了任务的真正目标。设计糟糕的奖励会让智能体学到"意想不到的行为"。VLN 的奖励设计走过一条<strong>从简单到复杂、从稀疏到稠密、从几何到语义</strong>的演进路：</p>
+
+  <table class="steps">
+    <thead><tr><th>奖励类型</th><th>做法</th><th>优 / 劣</th></tr></thead>
+    <tbody>
+      <tr><td><strong>稀疏奖励</strong></td><td>成功 +1，失败 0</td><td>实现简单、目标明确、无设计偏见；但长距离导航中绝大多数探索轨迹拿不到任何反馈，学习信号极弱，训练困难甚至无法收敛</td></tr>
+      <tr><td><strong>几何塑形奖励</strong>（reward shaping）</td><td>每步按与目标的几何距离变化给奖励</td><td>稠密信号显著加速学习；但<strong>只看终点、完全忽略指令里的路径描述</strong>——智能体学会"抄近道"：指令说"出门左转绕过桌子到沙发"，它直接穿房而过</td></tr>
+      <tr><td><strong>内在 / 语义奖励</strong></td><td>衡量"是否遵循指令"的程度，不与最终成败直接挂钩</td><td>解决几何奖励的抄近道问题——奖励与<strong>指令-路径语义一致性</strong>挂钩（RCM 是代表）</td></tr>
+    </tbody>
+  </table>
+
+  <figure class="p-img">
+    <img src="./vl04-learning/assets/vl04-rcm.png" alt="RCM 架构" loading="lazy">
+    <figcaption>课件原页：RCM 架构——Navigator 负责导航（外在奖励来自 Environment），Matching Critic 负责评估轨迹与指令的匹配度（内在奖励），两者共同构成混合奖励信号。</figcaption>
+  </figure>
+
+  <p><strong>RCM（Reinforced Cross-Modal Matching，CVPR 2019，王鑫等，获当年 Student Paper）</strong>是内在奖励的代表作，训练时同时优化两种奖励的加权和。先看<strong>外在奖励</strong>的两件套：</p>
+
+  <figure class="p-img">
+    <img src="./vl04-learning/assets/vl04-reward1.png" alt="RCM 外在奖励：进度奖励" loading="lazy">
+    <figcaption>课件原页：外在奖励 1——进度奖励 $r = D(s_t, \text{Target}) - D(s_{t+1}, \text{Target})$：离目标更近得正奖励，走反得负奖励，每步立即反馈。</figcaption>
+  </figure>
+  <div class="formula-box">$$r_t = D\big(s_t,\ \text{Target}\big) - D\big(s_{t+1},\ \text{Target}\big) \qquad\qquad A_t = r_t^{\text{ext}} + \lambda\, r_t^{\text{int}}$$
+    <div class="f-cap">上：进度奖励（5 m → 4 m 得 +1，5 m → 6 m 得 −1）；下：优势函数 $A_t$ = 外在奖励 + $\lambda$ × 内在奖励——$\lambda$ 是"权重旋钮"，调大更关注过程合理性，调小只在乎结果</div>
+  </div>
+  <p>外在奖励还有<strong>成功奖励</strong>（任务结束时位置落在目标范围内给一大笔固定奖励——"平时分之外的冠军奖杯"）与<strong>折扣累计奖励</strong>（评估当前步要综合即时奖励与打折的未来奖励——有时绕开障碍物需要先暂时远离目标，这正是通往成功的必经之路，只看眼前分寸会学成"贪图蝇头小利"的短视 agent）。损失函数取总分的负数 $L = -A_t$，追求高分等价于最小化损失，用 REINFORCE / PPO 类方法算梯度下山。</p>
+
+  <p>再看<strong>内在奖励</strong>——RCM 最精妙的部分。它做了一个<strong>问题反转</strong>：不从"智能体是否遵循了指令？"出发，而是问<strong>"一个外部观察者能否从智能体的路径中推断出原始指令？"</strong>。具体机制：智能体按指令走出一条轨迹后，把它交给一个<strong>Matching Critic（匹配评论家）</strong>——本质上是第一章讲过的 Speaker 模型——从轨迹<strong>重构</strong>原始指令，<strong>重构成功概率就是内在奖励</strong>。指令说"经过沙发"，路径真的经过沙发 → Speaker 能轻易重构出指令 → 高内在奖励；智能体抄近道忽略"绕过桌子" → 轨迹无法被原始指令准确描述 → 低内在奖励。奖励信号从此与<strong>语义-路径一致性</strong>直接挂钩——不仅是"完成任务"，更是"以正确的方式完成任务"，实现真正的跨模态接地。</p>
+
+  <div class="callout deeper">
+    <div class="co-title">⚠️ RCM 的精妙与代价</div>
+    <p>精妙之处：奖励本身被设计成一种<strong>对复杂认知能力的度量</strong>——VLN 的核心挑战（把指令与感知和行动联系起来）无法靠"到没到终点"衡量，RCM 用重构概率给出了可优化的代理。但代价同样清晰：<strong>架构复杂</strong>（依赖导航器 + 评论家两个独立网络）；<strong>训练繁琐</strong>（多阶段流程——先预训练评论家，再固化其参数训练导航器）；<strong>性能上限</strong>（导航器严格受限于预训练评论家的质量）；<strong>潜在风险</strong>（能力不佳的评论家产生噪声或误导性奖励，"毒化"整个学习过程）。——"用模型评估模型"这条路线的固有轮回，在第六章 LLM 时代会以新形式再现。</p>
+  </div>
+</section>
+
+<!-- ============ ⑥ 混合方法 ============ -->
+<section id="sec6">
+  <div class="sec-head"><span class="sec-num">06</span><h2>混合方法：SFT + RFT 现代综合范式与 VLN-R1</h2></div>
+
+  <p>IL 高效但脆弱，RL 鲁棒但低效——单一范式难以完美解决所有挑战，<strong>混合方法成为必然趋势</strong>。现代流程通常两阶段（若有必要还可前置预训练，第五章）：</p>
+  <div class="pt-list">
+    <span><strong>第一阶段 · SFT（监督微调，即行为克隆）</strong>：在大量专家数据上训练——教智能体<strong>什么是对的</strong>，快速掌握任务基本常识、拿到强大的初始策略（好 start）</span>
+    <span><strong>第二阶段 · RFT（强化微调）</strong>：把 SFT 后的模型放进可交互环境（此时它已能完成基本导航流），用 RL 进一步优化——克服分布偏移、优化任务性能、提升泛化能力——教智能体<strong>犯错以后怎么办</strong>。强化学习放在监督学习之后，而不是一上来就用</span>
+  </div>
+
+  <p><strong>VLN-R1</strong>（2025）是这套范式在<strong>大型视觉语言模型（LVLM）</strong>上的最新落地：SFT 阶段教 agent"学会思考和规划"——不直接输出 <span class="mono">turn left</span> 这样的单步动作，而是<strong>生成一段描述未来几步行动计划的文本</strong>（"第一步：右转 30°；第二步：向前 1 米……"），用专家的标准计划文本做交叉熵对齐。</p>
+
+  <figure class="p-img">
+    <img src="./vl04-learning/assets/vl04-r1arch.png" alt="VLN-R1 整体架构" loading="lazy">
+    <figcaption>课件原页：VLN-R1 整体架构——文本指令 + 视频输入（长短期记忆序列）进入 LVLM 策略模型；a) SFT 阶段：模型输出计划文本与 Ground Truth 做文本监督；b) RFT 阶段：同一状态采样多个输出（Output 1/2/3），由 GRPO 的参考模型（SFT checkpoint）给出 Reward Supervision，Reward 1/2/3 按 <strong>Time-Decayed Reward (TDR)</strong> 加权排序。</figcaption>
+  </figure>
+
+  <figure class="p-img">
+    <img src="./vl04-learning/assets/vl04-r1sft.png" alt="VLN-R1 的 SFT 阶段" loading="lazy">
+    <figcaption>课件原页：VLN-R1 的 SFT 三卡——① 长短时记忆采样（近 m 步密集逐帧 + 远期稀疏隔 2–3 帧采样，既关注细节又把握全局）→ ② 规划输出（未来 N 步计划文本）→ ③ 交叉熵损失对齐专家计划。</figcaption>
+  </figure>
+
+  <p>RFT 阶段的核心创新是<strong>时间衰减奖励（Time-Decayed Reward, TDR）</strong>——新一代奖励设计思想：</p>
+
+  <figure class="p-img">
+    <img src="./vl04-learning/assets/vl04-tdr.png" alt="VLN-R1 的时间衰减奖励 TDR" loading="lazy">
+    <figcaption>课件原页：TDR 公式 $R_{\text{TDR}} = \sum_{k=0}^{N-1} \gamma^k \cdot \mathbb{1}\{o_{t+k} = o^\star_{t+k}\}$（课件以 $o$ 记动作，本页下文公式统一写作 $a$）——对未来 N 步动作预测正确性求加权和，指数衰减 $\gamma^k$ 让近期动作的匹配权重更高。</figcaption>
+  </figure>
+
+  <div class="formula-box">$$R_{\text{TDR}} \;=\; \sum_{k=0}^{N-1} \gamma^k \cdot \mathbb{1}\big\{\hat{a}_k = a^\star_{t+k}\big\}$$
+    <div class="f-cap">$N$：模型一次预测的未来步数（规划视野长度）；$k$：未来动作步索引；$\gamma$：时间衰减因子；$\mathbb{1}\{\cdot\}$：指示函数（预测与专家动作匹配记 1，否则 0）。$\gamma = 0.9$ 时：匹配下一步得 $0.9^0 = 1$，匹配第五步只得 $0.9^4 \approx 0.66$——确保位置感知的连贯性，优先保证近期动作正确。相比 SFT 的逐 token 交叉熵，TDR 为 LVLM 提供<strong>更平滑、更具指导性的学习梯度</strong></div>
+  </div>
+
+  <p>策略优化上，VLN-R1 的 RFT 采用受 DeepSeek-R1 启发的<strong>组相对策略优化（GRPO）</strong>：与需要独立价值网络（critic）的 PPO 不同，GRPO 更接近直接偏好优化（DPO）——通过比较<strong>"好的"响应与"不太好的"响应的似然</strong>来优化；TDR 分数用于对模型生成的不同候选动作序列排序，得分高的序列被视为偏好信号，直接输入 GRPO 更新 LVLM 策略参数。这种机制在微调大语言模型时更稳定，也是目前把强化学习引入 VLN 的最佳实践。</p>
+
+  <figure class="p-img">
+    <img src="./vl04-learning/assets/vl04-rcmvstdr.png" alt="RCM 与 TDR 奖励机制对比" loading="lazy">
+    <figcaption>课件原页：RCM vs TDR 核心差异——原理（语义循环一致性 vs 持续行为模仿）、奖励来源（独立学习的匹配模型 vs 与专家动作直接比较）、优化方法（REINFORCE vs GRPO）、时代（2019 vs 2025）。</figcaption>
+  </figure>
+
+  <div class="callout deeper">
+    <div class="co-title">📐 与站内课程的坐标</div>
+    <p>本章是站内"学习派"方法论的汇合点：<strong>POMDP 六件套 ↔ Course 04 深蓝课第七章的 MDP 决策</strong>（换道决策与室内导航同骨架）；<strong>误差二次方理论与 teacher forcing ↔ 老王课路径 DP 的"一次动态规划、无级联误差"</strong>——对比着看就明白为什么规划领域更爱确定性优化而学习派必须直面 exposure bias；<strong>SFT + RFT 两阶段 ↔ 老王课代码实践"先跑通基线再逐步加约束"</strong>的工程节奏；<strong>GRPO 忽略 critic 直接用组内相对偏好 ↔ Course 04 MPC 的"滚动优化只依赖短时域信息"</strong>，都是用"更少的组件假设"换训练稳定性。</p>
+  </div>
+</section>
+
+<!-- ============ ⑦ 总结 ============ -->
+<section id="sec7">
+  <div class="sec-head"><span class="sec-num">07</span><h2>本章总结</h2></div>
+
+  <div class="summary-grid">
+    <div class="sum-card">
+      <div class="s-num">要点 1</div>
+      <div class="s-title">VLN = POMDP，核心是策略学习</div>
+      <p>状态 / 动作 / 观测 / 转移 / 奖励 / 策略六件套描述"不确定性下的序列决策"；从被动理解的 VLM 到主动决策的 VLA，是表征学习到具身控制的根本性飞跃。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 2</div>
+      <div class="s-title">行为克隆：高效但撞上分布偏移</div>
+      <p>BC + teacher forcing 把策略学习变监督学习；但训练见专家分布、测试见自身分布，一步小错进 OOD 状态，级联误差最坏 $O(T^2\epsilon^2)$——长程导航注定脆弱。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 3</div>
+      <div class="s-title">对策一：数据增强是"疫苗"</div>
+      <p>Speaker-Follower：Speaker 看图说话生成合成指令（不完美的老师），student forcing 逼 Follower 学会从错误恢复，语用重排序提升推理；疫苗接种比喻——受控 OOD 暴露换来免疫力。但天花板仍在：无法超越专家。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 4</div>
+      <div class="s-title">对策二 + 综合范式</div>
+      <p>RL 奖励设计三阶段：稀疏 → 几何塑形（会抄近道）→ 语义内在（RCM 反转问题：从路径重构指令）；现代主导范式 SFT + RFT，VLN-R1 用 TDR（$\gamma^k$ 衰减加权未来 N 步）+ GRPO（免 critic 的组相对优化）把它搬上大模型。</p>
+    </div>
+  </div>
+
+  <div class="callout good">
+    <div class="co-title">📝 作业 · Project 2（Habitat 模拟器与 VLN-CE）</div>
+    <p>配套预习资料：<strong>Project 2：Habitat 模拟器与 VLN-CE 数据集</strong>——在连续环境里跑通本章的 IL / RL 实验底座：安装 Habitat、加载 VLN-CE 数据、把 R2R 指令放进连续动作空间（前进 0.25 m / 转向 15°），为对比"行为克隆 vs 强化微调"提供实验场。</p>
+  </div>
+
+  <div class="callout deeper">
+    <div class="co-title">🔭 下章预告</div>
+    <p>大语言模型的出现引发了范式革命：增强的焦点从"学习特定策略"转向"引导通用推理"——NavGPT、NaviLLM 等模型用提示工程与统一任务框架把 LLM 的通用知识搬进具身导航，实现零样本 / 少样本能力；LLM / VLA 的崛起还催生了<strong>分层控制</strong>等新架构，把高层语义规划与底层动作执行解耦。这正是第六章的主题——中间先插第五章"视觉语言预训练"，看 SFT 之前的那个 P（pre-training）是怎么做的。</p>
+  </div>
+
+  <h3><span class="h3-tick">▸</span>思考题</h3>
+  <ol class="pts">
+    <li>行为克隆的损失是逐动作交叉熵，训练时每个动作都"独立"得到监督——为什么误差还是会级联？请用"分布偏移是 OOD 问题"的语言重新表述误差二次方理论。</li>
+    <li>Speaker-Follower 的合成数据里"路径仍是最优、指令不完美"——如果反过来（指令完美、路径是次优恢复轨迹），增强效果会更好还是更坏？Student forcing 适合搭配哪一种？</li>
+    <li>几何塑形奖励下智能体"抄近道"到达了目标，SPL 指标会不会惩罚它？为什么说 SPL 高不等于"听懂了指令"？（提示：回到第一章的指标定义）</li>
+    <li>RCM 的 Matching Critic 本质是 Speaker 模型——它与第一章 Speaker-Follower 数据增强里的 Speaker 有什么角色区别与能力要求区别？评论家质量差为什么"毒化"训练，而你训练一个更强的 Speaker 却没有类似风险？</li>
+    <li>TDR 用 $\gamma^k$ 给未来 $N$ 步的动作匹配加权，$\lambda$ 控制内在奖励占比——如果任务从 R2R 换成 R4R（长指令多阶段），这两个超参应该怎么调？</li>
+    <li>GRPO 不要 critic 网络，靠组内相对偏好排序优化——对照 RCM"评论家质量决定上限"的教训，说明 GRPO 为什么规避了这个瓶颈？它又引入了什么新的依赖？</li>
+  </ol>
+</section>
+
+
+</section></main>
+<header class="hero"><div class="container"><div class="kicker">05 · 视觉语言导航 VLN</div><h1>视觉语言预训练：先上"通识课"，再上"专业课"</h1><p class="sub">第四章留下的天花板——模仿学习永远超不过专家、RL 样本效率低——根源都在<strong>数据稀缺</strong>：R2R 只有 90 个训练环境、2 万条指令。本章的答案是<strong>预训练</strong>：先在海量图文数据上自监督地学"通识"（词和画面怎么对齐），再用少量导航数据微调"专业课"。课程沿三条线推进：<strong>范式线</strong>（两阶段流程、自监督、领域内 vs 领域外）、<strong>任务线</strong>（从 MLM / ITM 基础对齐，到导航专属的单步动作预测 SAP 与轨迹顺序建模 TOM——先学"是什么"，再学"怎么做"）、<strong>架构线</strong>（PREVALENT 的动作感知三元组 → Recurrent VLN-BERT 把循环装进 Transformer → Airbert 的乱序判断 → BEVBert 的鸟瞰图记忆）。读完本章，"预训练-微调"就不再是黑话，而是一张可拆解的工程图纸。</p><div class="badges"><span class="badge">两阶段：预训练 + 微调</span><span class="badge">MLM / ITM / SAP / TOM</span><span class="badge">图文动作三元组</span><span class="badge">BEV 语义地图记忆</span></div></div></header>
+<main class="container has-math"><section>
+
+
+<!-- ============ ① 为什么需要预训练 ============ -->
+<section id="sec1">
+  <div class="sec-head"><span class="sec-num">01</span><h2>为什么需要预训练：数据稀缺的恶性循环</h2></div>
+
+  <p>VLN 从一开始就面临一个先天短板：<strong>训练数据太少</strong>。以 R2R 为例，数据规模数字触目惊心地小：</p>
+
+  <figure class="p-img">
+    <img src="./vl05-pretrain/assets/vl05-datascarce.png" alt="VLN 训练数据的规模" loading="lazy">
+    <figcaption>课件原页：R2R 数据规模——90 栋真实建筑、10k+ 视图点、7k+ 导航路径、21k+ 导航指令（×3 条指令/路径）、静态环境。对比 CV/NLP 动辄百万级的数据集，这点数据很难支撑大模型训练。</figcaption>
+  </figure>
+
+  <p>回顾第四章：模仿学习撞上分布偏移、强化学习受制于奖励设计与样本效率——但这两章解决的都还是"怎么学"；更底层的尴尬是<strong>没东西可学</strong>：数据量不足以支撑模型学到可泛化的视觉-语言对应关系，导致模型在未见环境上性能急剧下降（泛化鸿沟）。课件里还做了一个诊断实验：把 unseen 环境上的失败案例与训练环境对照，发现主要差距来自<strong>底层视觉外观特征</strong>——模型记住的是"训练房间墙纸的纹理"，而不是"房间"这个概念。而泛化差又带来一个恶性循环：</p>
+
+  <figure class="p-img">
+    <img src="./vl05-pretrain/assets/vl05-loop.png" alt="VLN 领域的恶性循环" loading="lazy">
+    <figcaption>课件原页：VLN 领域的恶性循环——数据稀缺 → 泛化能力差 → 模型性能不足 → 落地与采集动力不足 → 更缺数据。</figcaption>
+  </figure>
+
+  <div class="callout deeper">
+    <div class="co-title">💡 深入理解：循环的破口在哪里</div>
+    <p>这个四环死结里，唯一能从外部注入能量的环节是"数据"。但给 VLN 专门标注数据的成本极高（要去真实房屋扫描 + 人工写指令），于是研究者换了个思路：<strong>借用别的任务已经积累好的大数据</strong>——互联网上图文对、视频-字幕对俯拾皆是。让模型先在这些"通识课"数据上学会看图识字、看图听话，再用 VLN 的"专业课"数据微调——这就是本章全部内容的出发点。NLP 里 GPT/BERT 的成功、CV 里 CLIP 的成功，都验证了"先通识、后专业"的路线。</p>
+  </div>
+</section>
+
+<!-- ============ ② 预训练范式 ============ -->
+<section id="sec2">
+  <div class="sec-head"><span class="sec-num">02</span><h2>预训练范式：两阶段流程与自监督学习</h2></div>
+
+  <figure class="p-img">
+    <img src="./vl05-pretrain/assets/vl05-paradigm.png" alt="预训练的两阶段范式" loading="lazy">
+    <figcaption>课件原页：预训练范式两阶段——第一阶段在海量数据上训练基础模型获得通用表示（"通识教育"）；第二阶段在下游任务的特定数据集上微调（"专业领域特训"）。</figcaption>
+  </figure>
+
+  <p><strong>预训练范式</strong>的核心思想：<strong>先让模型在大规模数据上学习基础模式，再在下游任务的特定数据上微调</strong>。有趣的是，两个阶段的性质截然不同——第一阶段不需要任何人工标注（自监督），第二阶段才需要少量高质量的标注数据。</p>
+
+  <figure class="p-img">
+    <img src="./vl05-pretrain/assets/vl05-selfsup.png" alt="自监督学习" loading="lazy">
+    <figcaption>课件原页：自监督学习三步——观察无标签数据 → 自动生成代理任务（把预测下一个词变成"填空题"）→ 数据自己给自己当老师（生成"伪标签"）。</figcaption>
+  </figure>
+
+  <p><strong>自监督学习（Self-Supervised Learning）</strong>解决了"没标签怎么训练"的问题：把训练目标设计成<strong>从数据自身构造的代理任务</strong>——遮住句子里的一个词让模型猜（下一章 BERT 的 MLM），或判断两段内容是否相关。数据自己生成"伪标签"，模型在求解这些填空题的过程中被迫学会语言的语法、语义乃至常识——这些能力日后会迁移到下游任务。</p>
+
+  <figure class="p-img">
+    <img src="./vl05-pretrain/assets/vl05-domains.png" alt="领域内与领域外预训练" loading="lazy">
+    <figcaption>课件原页：领域内（in-domain）预训练 vs 领域外（out-of-domain）预训练——训练数据是否与下游任务同属一个领域，决定了预训练学到的知识"对不对口"。</figcaption>
+  </figure>
+
+  <p>按预训练数据与下游任务的关系，分两种：<strong>领域内预训练</strong>——用与下游任务同领域的数据（如 VLN 模型用室内全景图 + 导航指令预训练），学到的知识直接对口，但这类数据同样稀缺；<strong>领域外预训练</strong>——用其他领域的大规模数据（如互联网图文对），量大管饱但知识有"代沟"。实践中往往两者结合：先用领域外数据打通用底子，再用领域内数据做针对性预训练（本章的模型会反复出现这个组合拳）。</p>
+
+  <p>此外，预训练还扮演了一个容易被忽视的角色——<strong>正则化器（regularizer）</strong>：VLN 数据太少，直接训练的模型容易把 90 个房间"背"下来（过拟合）；而经过预训练的模型带着从大数据学来的通用先验进入微调，相当于天生带了一层约束，不容易死记硬背，泛化能力显著提升。讲师的观察很直白：VLN 领域几乎所有模型（PREVALENT、Recurrent VLN-BERT、Airbert、HAMT……）都用了预训练，因为它切实有效。</p>
+</section>
+
+<!-- ============ ③ 代理任务 ============ -->
+<section id="sec3">
+  <div class="sec-head"><span class="sec-num">03</span><h2>代理任务设计：从"对齐"到"导航"的金字塔</h2></div>
+
+  <p>预训练的成效取决于<strong>代理任务（proxy tasks）</strong>的设计——出什么样的"填空题"，决定模型学到什么能力。VLN 的代理任务经历了一场从通用到专属的演进。</p>
+
+  <figure class="demo">
+    <figure class="p-img"><img src="./vl05-pretrain/assets/demo-shots/svg-proxy.png" alt="动图 svg-proxy" loading="lazy"><figcaption>动图 svg-proxy（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+    <figcaption>动图 1 · MLM / MIM / ITM：三个代理任务如何"自己出题自己答"</figcaption>
+  </figure>
+
+  <h3><span class="h3-tick">▸</span>基础对齐任务：MLM 与 ITM</h3>
+  <figure class="p-img">
+    <img src="./vl05-pretrain/assets/vl05-mlm.png" alt="掩码语言建模 MLM" loading="lazy">
+    <figcaption>课件原页：掩码语言建模（Masked Language Modeling）——随机遮住句中一部分词，让模型根据上下文预测被遮的词；迫使模型理解语法、语义乃至常识。</figcaption>
+  </figure>
+  <figure class="p-img">
+    <img src="./vl05-pretrain/assets/vl05-itm.png" alt="图像文本匹配 ITM" loading="lazy">
+    <figcaption>课件原页：图像-文本匹配（Image-Text Matching）——VLN 语境下是<strong>"完整轨迹 ↔ 完整指令"的全局匹配</strong>：整条轨迹的视觉表示与整句指令配对打分，负样本由随机替换配对构成；匹配的是全局一致性而非逐词对齐，服务长程规划。</figcaption>
+  </figure>
+  <div class="pt-list">
+    <span><strong>MLM</strong>：语言侧的填空题。对 VLN 指令尤其重要——指令是自然语言，模型必须先理解"walk past the piano"里每个词的语法角色与语义</span>
+    <span><strong>ITM</strong>：跨模态的对齐题。判断"这条轨迹是不是这条指令描述的那条"——正样本是真配对，负样本是随机替换的指令；模型被迫学会把<strong>轨迹作为整体</strong>与指令对齐，这正是导航中"指令 ↔ 观测序列"对齐能力的预演</span>
+  </div>
+
+  <h3><span class="h3-tick">▸</span>导航专属任务：SAP 与 TOM</h3>
+  <figure class="p-img">
+    <img src="./vl05-pretrain/assets/vl05-saptom.png" alt="单步动作预测与轨迹顺序建模" loading="lazy">
+    <figcaption>课件原页：导航专属代理任务——单步动作预测（Single-step Action Prediction，SAP）与轨迹顺序建模（Trajectory Order Modeling，TOM）。</figcaption>
+  </figure>
+  <div class="pt-list">
+    <span><strong>SAP（单步动作预测）</strong>：给定（指令，路径上某一刻的视觉观测），预测专家在这一步的动作——由 <strong>PREVALENT 首次提出</strong>，也是第四章行为克隆的损失，只不过在预训练阶段先拿合成数据练手。直接瞄准下游任务的"动作预测"形态，是迄今最直接、最重要的导航代理任务</span>
+    <span><strong>TOM（轨迹顺序建模）</strong>：把一条路径的观测序列打乱，让模型判断正确的时序——迫使模型理解"导航是一个有方向、有顺序的过程"，学会时间维度上的因果与进程感。HAMT 后来还扩展出<strong>GOM（Group Order Modeling，片段级顺序预测）</strong>：把轨迹切成片段组、判断片段间的先后——粒度更粗、更贴近"多阶段任务"的时间结构</span>
+  </div>
+
+  <h3><span class="h3-tick">▸</span>更贴近环境的辅助任务：SPREL 与轨迹合理性</h3>
+  <div class="pt-list">
+    <span><strong>空间关系预测（SPREL）</strong>：给同一全景图中两个视角，预测它们的相对空间位置（"视角 B 在视角 A 的左边"）——逼模型学会 3D 空间的几何先验，HAMT 中也有使用</span>
+    <span><strong>轨迹合理性判断</strong>：判断一条轨迹在环境中是否"走得通"——卧室 → 卫生间 ❌ 不合理；卧室 → 门 → 卫生间 ✅ 合理——鼓励模型学习环境的布局先验（房间之间怎么连通）</span>
+  </div>
+
+  <p>这些任务构成一个能力金字塔：<strong>底层是"学什么"（What）</strong>——MLM / ITM / MIM 教会模型语言、视觉与跨模态对齐的基础能力；<strong>上层是"怎么做"（How）</strong>——SAP / TOM 把这些基础能力嫁接到导航的动作序列与时间结构上。设计代理任务时的取舍很简单：任务越贴近下游形态，迁移越顺；任务越通用，数据越多。好的预训练配方是两层的有机组合。</p>
+</section>
+
+<!-- ============ ④ PREVALENT 与 RecBERT ============ -->
+<section id="sec4">
+  <div class="sec-head"><span class="sec-num">04</span><h2>经典架构 I：PREVALENT 与 Recurrent VLN-BERT</h2></div>
+
+  <h3><span class="h3-tick">▸</span>PREVALENT：动作感知 + 历史感知的预训练框架（CVPR 2020）</h3>
+  <p>PREVALENT（取 prevalent"普遍的"之意——它想让"预训练 + 微调"成为 VLN 的普遍范式）把 BERT 的预训练范式扩展到 VLN，两个关键词是<strong>动作感知（action-aware）</strong>与<strong>历史感知（history-aware）</strong>。它的洞察是：VLN 的语言不是静止的文本，而是与动作序列交织在一起的——指令描述的是"怎么走"，所以预训练数据里必须带上动作。</p>
+
+  <figure class="p-img">
+    <img src="./vl05-pretrain/assets/vl05-prevdata.png" alt="PREVALENT 的图文动作三元组数据" loading="lazy">
+    <figcaption>课件原页：PREVALENT 预训练数据——从现有 VLN 数据集出发，用 Speaker 模型生成大量新指令，构造<strong>图像-文本-动作三元组</strong>数据。</figcaption>
+  </figure>
+  <p>数据构造与第一章的 Speaker-Follower 如出一辙：VLN 环境里已有路径与少量人工指令，训练一个 Speaker 模型看路径说话，批量生成新指令，得到海量<strong>（图像序列，指令，动作序列）</strong>三元组。这个"Speaker 造数据"的组合拳在预训练时代再次登场——第四章讲它是数据增强，第五章讲它是预训练燃料，同一台机器，两个用途。</p>
+  <p>在三元组数据上，PREVALENT 用两个代理任务做预训练：动作预测（把 SAP 搬进来）与掩码语言建模，总损失加权组合：</p>
+  <div class="formula-box">$$L_{\text{pretrain}} = \lambda_1 L_{\text{MLM}} + \lambda_2 L_{\text{AP}}$$
+    <div class="f-cap">语言任务（MLM）保底通用理解，导航任务（AP，action prediction）保证动作感知——预训练结束后再进入常规微调（模仿学习 / 强化学习）</div>
+  </div>
+  <p>"历史感知"则体现在输入侧：模型不止看当前帧，还看过去走过的帧序列——呼应第三章"VLN 是部分可观察序贯任务"的判断，为 Recurrent VLN-BERT 的 state token 铺路。</p>
+
+  <h3><span class="h3-tick">▸</span>Recurrent VLN-BERT：把循环装进 Transformer（CVPR 2021）</h3>
+  <figure class="p-img">
+    <img src="./vl05-pretrain/assets/vl05-recbert.png" alt="Recurrent VLN-BERT 的策略" loading="lazy">
+    <figcaption>课件原页：Recurrent VLN-BERT 策略——把循环功能引入 Transformer <strong>内部</strong>（而非外部附加 LSTM）：$h_t, \pi_t = \text{VLN-BERT}\big(h_{t-1}, \text{Concat}(x_t, \tilde{O}_t, O_t)\big)$；初始状态 $s_0$ 由指令编码而来。</figcaption>
+  </figure>
+  <p>第三章已拆过它的导航逻辑（state token 滚动记历史），本节关注它的<strong>预训练侧</strong>：RecBERT 沿用 PREVALENT 式的三元组预训练，但数据来源更大胆——直接用互联网级的<strong>图像-描述对</strong>（Conceptual Captions 的 300 万级图文对）做语言-视觉对齐的 MLM/ITM 预训练，让"通识课"的体量上一个台阶。工程上还有两个实惠细节：权重可以直接用 <strong>OSCAR / PREVALENT 的公开预训练权重初始化</strong>（站在已有成果上起步）；设计哲学是<strong>解耦</strong>——语言走自己的 self-attention、视觉-语言走 cross-attention，两条路分开演进，哪条路有更好的组件都能单独替换。</p>
+  <figure class="p-img">
+    <img src="./vl05-pretrain/assets/vl05-ccdata.png" alt="Recurrent VLN-BERT 的训练数据对比" loading="lazy">
+    <figcaption>课件原页：VLN-BERT 骨干模型的数据源规模对比——领域内数据（R2R）约 1 万量级 vs 领域外网络数据（Conceptual Captions）约 300 万量级（对数坐标）。课件结论：即使数据与导航不直接相关，其中蕴含的通用视觉语言知识对 VLN 任务也极具价值；优势在数据规模，挑战在领域鸿沟。</figcaption>
+  </figure>
+  <div class="callout deeper">
+    <div class="co-title">📐 与站内课程的坐标</div>
+    <p>"先通识后专业"的两阶段与老王课的学法完全同构：<strong>第三章 xuzhang 把 MATLAB 当"通识预训练"，Apollo 代码实践才是"专业微调"</strong>——先在低风险、大数据的环境里建立通用直觉，再到稀缺、高难的真实任务上收敛。PREVALENT 的"动作感知"则对应控制课里"模型必须带动力学约束再谈优化"的思想：预训练数据里没有动作维度，学出来的模型就只会"看图说话"，不会"看图走路"。</p>
+  </div>
+</section>
+
+<!-- ============ ⑤ Airbert 与综合比较 ============ -->
+<section id="sec5">
+  <div class="sec-head"><span class="sec-num">05</span><h2>经典架构 II：Airbert 与三大模型综合比较</h2></div>
+
+  <figure class="p-img">
+    <img src="./vl05-pretrain/assets/vl05-airbert.png" alt="Airbert 整体架构流程" loading="lazy">
+    <figcaption>课件原页：Airbert 整体架构三阶段——VLN pre-training（基于 ViLBERT：Direction 任务 + BnB 任务）→ fine-tuning → VLN fine-tuning（BPRS 推理策略）。</figcaption>
+  </figure>
+  <p><strong>Airbert</strong> 把预训练范式迁移到<strong>室内全景图（ViLBERT 底座）</strong>场景。它的出发点是一个清醒的判断：<strong>VLN 智能体的性能上限受制于 Conceptual Captions 这类领域外图文数据与室内导航领域之间的鸿沟</strong>——所以构建大规模<strong>领域内（in-domain）数据集</strong>是提升泛化最关键的一步。它的 BnB 数据集不是靠人工标注，而是一条流水线：① 用 ResNet-365 对房源图片预测房间类型，把相似房间聚合成"类全景"序列 → ② 插入无描述的过渡图片补全轨迹 → ③ 用真实人类指令做模板填空与改写，生成"左转 / 走过"式的动作化指令 → ④ 微调一个 VLN-BERT 扮演 speaker，合成大量"路径-指令"对。预训练任务两个：<strong>Direction</strong>（判断文本描述的方向是否与两张全景图的先后顺序一致——空间 + 时序的对齐题）与 <strong>BnB</strong>（Path-Captioning：给路径生成描述 / 给描述找路径，双向出题）。微调阶段则贡献了一个推理技巧：<strong>BPRS（Bidirectional Path Representation Scoring）</strong>——对路径的正反两个方向分别打分再融合，提升路径选择的稳定性。</p>
+
+  <figure class="p-img">
+    <img src="./vl05-pretrain/assets/vl05-shuffling.png" alt="Airbert 的 Shuffling Loss" loading="lazy">
+    <figcaption>课件原页：Airbert 代理任务——Shuffling Loss：随机打乱候选路径顺序，让模型判断"is this path correctly ordered?"（yes / no）——比二分类更进一步，直接考"顺序感"。</figcaption>
+  </figure>
+  <p>Shuffling Loss 与第三章 TOM 一脉相承但更狠：不是把一条序列打乱，而是<strong>构造 1 个正样本 + N 个乱序负样本</strong>，让模型从一堆候选里挑出那个真正与指令匹配、顺序正确的原始路径，训练目标等价于<strong>最大化正样本与配对信息的互信息</strong>。"在众多干扰中识别正确答案"——这恰是导航决策每天都要做的事（每一步都在 $k$ 个候选里挑）。</p>
+
+  <figure class="p-img">
+    <img src="./vl05-pretrain/assets/vl05-compare.png" alt="三大模型综合比较" loading="lazy">
+    <figcaption>课件原页：PREVALENT / Recurrent VLN-BERT / Airbert 综合比较——核心概念、创新维度、预训练数据、主要创新点四个维度横评。</figcaption>
+  </figure>
+  <table class="steps">
+    <thead><tr><th>维度</th><th>PREVALENT</th><th>Recurrent VLN-BERT</th><th>Airbert</th></tr></thead>
+    <tbody>
+      <tr><td>核心概念</td><td>动作感知 + 历史感知的预训练与微调</td><td>循环记忆 + 跨模态Transformer 融合预训练</td><td>图像-文本 + 指令与路径对齐</td></tr>
+      <tr><td>创新维度</td><td>图像-文本-动作三元组 Transformer</td><td>循环记忆机制 + 双流跨模态 Transformer</td><td>通用图文 Transformer（ViLBERT）+ BnB / Direction / BPRS</td></tr>
+      <tr><td>预训练数据</td><td>合成的图文-动作三元组（Speaker 生成）</td><td>扩大的图文-动作样本集 + Conceptual Captions 3M/30M</td><td>BnB 房产图文 + 网络图文（Airbnb 数据）</td></tr>
+      <tr><td>主要创新点</td><td>数据中显式引入动作与历史维度</td><td>循环 + 跨模态；CLS/ST 状态滚动；不依赖位置编码的灵活融合</td><td>Shuffling Loss + 双向打分推理（BPRS）</td></tr>
+    </tbody>
+  </table>
+
+  <p>课件对这三家还有一个精炼的定性：PREVALENT 是<strong>以任务为中心</strong>的创新（新增"动作"维度这一任务形态）、RecBERT 是<strong>以架构为中心</strong>的创新（循环记忆机制本身）、Airbert 是<strong>以数据为中心</strong>的创新（BnB 领域内数据集）。而它们共同的遗产，是为后续模型铺了三条路：<strong>历史感知的 Transformer</strong>（把时序状态装进注意力）、<strong>基于图的结构推理</strong>（空间先验进入骨干）、以及<strong>为大模型时代的 LLM-based VLN 打下预训练工程范式</strong>——第六章的一切都建立在这套"数据 + 任务 + 架构"的配方上。</p>
+</section>
+
+<!-- ============ ⑥ BEVBert 与微调 ============ -->
+<section id="sec6">
+  <div class="sec-head"><span class="sec-num">06</span><h2>高级架构 BEVBert · 从预训练到微调</h2></div>
+
+  <figure class="p-img">
+    <img src="./vl05-pretrain/assets/vl05-bevbert.png" alt="BEVBert 框架" loading="lazy">
+    <figcaption>课件原页：BEVBert 框架——开创基于地图的预训练范式：通过<strong>混合式世界表征</strong>支持不同尺度的导航推理，核心是<strong>混合地图</strong>（global topo map 全局拓扑图 + local metric map 局部度量图，见右下图）辅以强大的编码器流水线处理地图与语言信息，经大规模自监督训练学习"具备语言意识的地图表征"。</figcaption>
+  </figure>
+  <p>BEVBert 的设计动机直指序贯导航的痛点：主视角（egocentric）观察天然局限——转过身就"忘了"背后是什么。BEVBert 把探索过的环境实时投影成<strong>鸟瞰图语义地图（bird's-eye view semantic map）</strong>，作为<strong>跨模态的长期记忆</strong>：智能体"往回看"不再需要重新观测，查地图即可。配合拓扑图（topological map）双流表示，它把第三章"图化记忆"的思想推到了像素级精度。</p>
+
+  <figure class="p-img">
+    <img src="./vl05-pretrain/assets/vl05-bevgoals.png" alt="BEVBert 的核心预训练目标" loading="lazy">
+    <figcaption>课件原页：BEVBert 核心预训练目标——借鉴 BERT 经验并针对 VLN 改造的系列自监督任务，学习空间推理、语言理解与两者的对齐；本页展示<strong>掩码地图建模（Masked Map Modeling, MMM）</strong>：根据周围上下文预测地图中被掩码部分，学习环境的空间结构与先验知识，损失为均方差（L2）。</figcaption>
+  </figure>
+  <p>BEVBert 的预训练任务是<strong>三件套</strong>，各管一种能力：</p>
+  <div class="pt-list">
+    <span><strong>MMM 掩码地图建模</strong>：在局部度量地图中随机选一定比例（如 15%）的网格单元掩掉，全局拓扑图也可掩部分节点，让模型重建被掩特征——连续特征是<strong>回归题</strong>（L2 均方差损失 $L_{\text{MMM}}=\frac{1}{|M_{\text{mask}}|}\sum_k \|\hat{g}_k - g_k\|_2^2$），离散的语义类别则用交叉熵——学出地图的空间连续性（"地板旁边大概率还是地板"这类空间常识）</span>
+    <span><strong>HSAP 混合单动作预测</strong>：全局特征与局部特征各自过一层 FFN，再用可学习门控 $\alpha = \sigma\big(f^{\text{global}}\big)$ 做动态加权融合（$\alpha f^{\text{global}} + (1-\alpha) f^{\text{local}}$）后做动作分类交叉熵——"什么时候该看全局、什么时候该看脚下"由模型自己学</span>
+    <span><strong>MLM 掩码语言建模</strong>：语言侧填空（交叉熵），保底指令理解</span>
+  </div>
+  <div class="formula-box">$$L_{\text{total}} \;=\; \lambda_{\text{mlm}} L_{\text{MLM}} + \lambda_{\text{mmm}} L_{\text{MMM}} + \lambda_{\text{hsap}} L_{\text{HSAP}}$$
+    <div class="f-cap">三项代理任务加权求和联合预训练。补充视角：历史信息在 BEVBert 中以"越近越重要"的时间衰减方式参与历史感知的动作预测——与第四章 VLN-R1 的 TDR 同一哲学：位置感知的连贯性优先（课件未展开公式，细节见原论文）</div>
+  </div>
+  <p>预训练数据侧，BEVBert 同样不靠人工标注，而是一条<strong>四步自动流水线</strong>：① 收集环境的 RGB-D 视频数据 → ② 依据相机内参把深度投影成<strong>点云</strong> → ③ 特征提取并融合每帧的<strong>语义观测</strong>（哪里是墙、哪里是物体）→ ④ <strong>正交投影</strong>把多帧观测融合成一张 BEV——得到<strong>像素级精确的 BEV 语义地图标签</strong>，把"鸟瞰图预测"变成可规模化的自监督任务。</p>
+
+  <h3><span class="h3-tick">▸</span>从预训练到微调：课程的标准三段式</h3>
+  <div class="pt-list">
+    <span><strong>阶段一 · 预训练</strong>：无标签大数据上学通用表示（通识课）——给通用先验，天然是防过拟合的正则化器。何时"毕业"？当验证集的代理任务性能收敛（再练是浪费）且下游数据就绪时</span>
+    <span><strong>阶段二 · 模仿学习（SFT / 行为克隆）</strong>：有标签的导航数据上微调，产出<strong>初始导航策略</strong>——任务特化，对齐 VLN 的动作空间与指令分布</span>
+    <span><strong>阶段三 · 强化学习</strong>：A3C / REINFORCE 等在交互环境中继续优化——解决第四章讲的暴露偏差与分布偏移。评测（unseen test）贯穿全程：暴露真实泛化能力，反过来指导预训练数据的增补</span>
+    <span><strong>别把预训练的本事微调没了</strong>：小数据微调容易<strong>灾难性遗忘</strong>——把通识课学的语言/视觉知识冲掉。常用对策：小学习率、逐步解冻（先调任务头再调底层）、保留预训练任务作辅助损失、早停</span>
+  </div>
+
+  <div class="summary-grid">
+    <div class="sum-card">
+      <div class="s-num">要点 1</div>
+      <div class="s-title">预训练 = 破恶性循环的破口</div>
+      <p>90 栋训练建筑撑不起大模型；借用领域外大数据（图文对）先学通识，再回 VLN 微调——同时预训练天然是正则化器，压住"背下 90 个房间"的过拟合。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 2</div>
+      <div class="s-title">代理任务分两层</div>
+      <p>学"什么"（What）：MLM / MIM / ITM 练语言、视觉与跨模态对齐；学"怎么做"（How）：SAP 直接预演动作预测、TOM / Shuffling 练时序与顺序感。任务越贴下游形态，迁移越顺。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 3</div>
+      <div class="s-title">经典三家各自的杀手锏</div>
+      <p>PREVALENT：图文动作三元组（Speaker 造数据）+ $L_{\text{MLM}}+\lambda L_{\text{AP}}$；RecBERT：循环装进 Transformer 内部 + Conceptual Captions 大数据；Airbert：Shuffling Loss 顺序判断 + BPRS 双向打分推理。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 4</div>
+      <div class="s-title">BEVBert：BEV 地图当长期记忆</div>
+      <p>鸟瞰语义地图克服主视角局限，跨模态长期记忆 + 像素级自监督标签；历史信息"越近越重"的时间衰减参与方式与 TDR 奖励同一哲学——近期历史权重大，保证位置感知连贯。</p>
+    </div>
+  </div>
+
+  <div class="callout good">
+    <div class="co-title">📝 作业与预习</div>
+    <p>本章无独立 Project，但第五章是理解第六章的必要铺垫：LLM 时代的 NavGPT / NaVid 本质上是"把预训练做到极致"的产物——预训练数据从图文对升级到视频-动作对。建议精读 PREVALENT（CVPR 2020）与 BEVBert（CVPR 2023）原文的预训练任务设计一节，对照本章的三层代理任务金字塔验证理解。</p>
+  </div>
+
+  <h3><span class="h3-tick">▸</span>思考题</h3>
+  <ol class="pts">
+    <li>领域内预训练数据同样稀缺——为什么 BEVBert 选择"自己渲染合成 BEV 标签"而不去收集真实标注？合成标签的偏差会往哪个方向影响下游？</li>
+    <li>PREVALENT 的三元组里，"动作"维度来自路径序列而非人工标注——如果让你给 Airbert 的 BnB 房产图文数据也加上动作维度，最难的一步是什么？</li>
+    <li>Shuffling Loss 判断"is this path correctly ordered?"与 TOM 判断轨迹时序，任务形式相近但数据构造不同——哪个更贴近离散导航图上的真实决策？为什么？</li>
+    <li>BEVBert 对历史信息采用"越近越重"的时间衰减加权，TDR（VLN-R1）也用 $\gamma^k$ 时间衰减——一个用在预训练与动作预测的历史整合、一个用在强化学习奖励。同一个加权思想出现在两个阶段，说明了什么？</li>
+    <li>微调时"灾难性遗忘"与小数据过拟合是两种病——分别设计一条诊断指标，并各给一个对策（提示：unseen 验证集 vs seen 验证集的差距形态）。</li>
+    <li>如果把 BEVBert 的 BEV 地图记忆与第三章 DUET 的拓扑图记忆对比：哪个保留了更多空间细节？哪个在长路径下内存更省？各自适合什么任务（VLN-CE vs R2R）？</li>
+  </ol>
+<figure class="p-img"><img src="./vl05-pretrain/assets/demo-shots/svg-bev.png" alt="动图 svg-bev" loading="lazy"><figcaption>动图 svg-bev（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+</section>
+
+
+</section></main>
+<header class="hero"><div class="container"><div class="kicker">06 · 视觉语言导航 VLN</div><h1>VLN 与大语言模型：从"学习策略"到"知识接地"</h1><p class="sub">本章讲一次范式转变：LLM 不再是需要从零训练的"白板"，而是一个<strong>蕴含海量常识、空间与程序性知识的推理引擎</strong>——VLN 的核心问题从"概念的发现"（从数据里统计出厨房里有冰箱）变成了"概念的接地"（把已知知识对到眼前这间厨房）。三条技术路线依次展开：<strong>零样本</strong>（NavGPT 把视觉转成文字喂给 GPT，prompt manager 编排推理）；<strong>交互式</strong>（MiC 用"系统之系统"为 REVERIE 的高级指令边走边规划）；<strong>微调锻造专家</strong>（NaVid 抛弃地图/深度等中间表征，只用 RGB 视频 + 指令端到端输出动作，混合训练 127 万样本）。章末直面三大挑战——接地、幻觉、Sim2Real，并把它们追到一个共同的根：LLM 缺一个真正的因果世界模型。</p><div class="badges"><span class="badge">LLM = 认知核心</span><span class="badge">发现 → 接地</span><span class="badge">NavGPT / MiC / NaVid</span><span class="badge">因果世界模型</span></div></div></header>
+<main class="container has-math"><section>
+
+
+<!-- ============ ① 瓶颈 ============ -->
+<section id="sec1">
+  <div class="sec-head"><span class="sec-num">01</span><h2>为什么需要新的认知核心：传统 VLN 的性能瓶颈</h2></div>
+
+  <figure class="p-img">
+    <img src="./vl06-llm/assets/vl06-bottleneck.png" alt="传统 VLN 性能瓶颈" loading="lazy">
+    <figcaption>课件原页：传统 VLN 的两大瓶颈——泛化悬崖（"见过的做对，没见过的做错"）与推理能力缺失（三大核心短板）。</figcaption>
+  </figure>
+
+  <p>前五章的方法再精巧，也逃不开两个先天约束。<strong>瓶颈一 · 泛化悬崖</strong>：根源仍是数据稀缺——MP3D 只有 61 个训练环境，智能体在有限、同质化的场景里训练，很容易对<strong>低级视觉特征</strong>（墙壁纹理、家具风格、布局结构）过拟合，换一套装修性能就滑坡。数据增强（Speaker-Follower）加了量，但生成数据质量参差、仍局限于少数环境，恶性循环没有真正打破。当时的领域迫切需要一种方法：<strong>把海量开放世界知识注入智能体，而不依赖大规模完美标注的 VLN 专属数据</strong>。</p>
+  <p><strong>瓶颈二 · 推理能力缺陷</strong>——常识组合与时空逻辑的缺失，三个具体表现：</p>
+  <div class="pt-list">
+    <span><strong>缺乏常识基础</strong>：预训练 VLM 不理解"柠檬是酸的"，也推不出厨房的典型布局与物体常见功能——指令"去厨房拿点喝的"就足以让模型迷路，因为它无法推理出"喝的 → 冰箱 → 厨房"这条链</span>
+    <span><strong>泛化组合失败</strong>：训练中分别见过"蓝色方块"和"红色球体"，测试时面对"红色球体上方的蓝色方块"就抓瞎——行为更像 word-bag 模型，认得单个物体却不懂空间与逻辑关系</span>
+    <span><strong>时空动态理解不足</strong>：为静态图文对设计的 VLM 难以在长轨迹中追踪导航进度，处理不了"经过第二扇门后再左转"这类时序指令</span>
+  </div>
+
+  <figure class="p-img">
+    <img src="./vl06-llm/assets/vl06-llmcore.png" alt="LLM：新的认知核心" loading="lazy">
+    <figcaption>课件原页：新的认知核心——LLM 不再是需要从零学习的"白板"，而是蕴含海量常识、空间和程序性知识的<strong>通用推理引擎</strong>。</figcaption>
+  </figure>
+  <p>LLM 在网络规模文本上训练，涌现出强大的认知能力：能把"给我拿个冷饮"分解成<strong>先找厨房 → 再找冰箱 → 打开冰箱拿饮料</strong>的高阶行动序列；能零样本 / 少样本执行从未见过的任务；更关键的是角色转变——<strong>从简单的预测模型，变成对当前状态、目标和对世界的理解进行审慎推理的智能体</strong>，行为更鲁棒、也可解释。</p>
+</section>
+
+<!-- ============ ② 范式转变 ============ -->
+<section id="sec2">
+  <div class="sec-head"><span class="sec-num">02</span><h2>范式转变：从学习策略到知识接地</h2></div>
+
+  <p>变革的思路转变在"闭环"的结构上。传统 VLN 是一个"感知-推理黑箱"闭环：模型直接把融合后的视觉-语言特征映射到下一个动作，特征一旦不匹配就出错。LLM 在循环中<strong>插入了一个明确、可解释的中间推理环节</strong>：感知（甚至可以把视觉转成文本描述）→ <strong>LLM 思考与规划</strong> → 执行动作。即使感知有噪声，推理也常能纠错补强；推理链（今天的 CoT 思维链）明确可见，决策过程透明。课件的新旧范式对比表里还有一行容易忽略：<strong>错误处理</strong>——传统方法误差累积后只能一路错到底，LLM 方法可以<strong>重新规划与交互修正</strong>（发现走错了，用语言重新推理一条路）。</p>
+
+  <figure class="p-img">
+    <img src="./vl06-llm/assets/vl06-paradigm.png" alt="新旧范式对比" loading="lazy">
+    <figcaption>课件原页：新旧范式对比——传统 IL/RL 方法自下而上从状态与动作中学习高级语义；基于 LLM 的方法自上而下，把预存知识对接到 VLN 任务。</figcaption>
+  </figure>
+
+  <p>新范式的本质，讲师一语中的：<strong>从"概念的发现"转向"概念的接地（grounding）"</strong>。旧方法自下而上——要靠海量数据慢慢统计出"厨房与冰箱共现"的关联，还容易被虚假相关带偏（"训练数据里看到走廊总是右转，模型就学会见走廊必右转"）；LLM 自上而下——它已经知道"厨房里通常有冰箱、要到某个物体后面需要先绕过去"，全新的任务只是<strong>把先验知识与当前视觉输入匹配起来</strong>。这就是 LLM 方法数据利用率高、泛化强的根本原因：VLN 专属数据不再是知识的来源，而只是"接地"的对齐材料。</p>
+
+  <p>这条演进线的终点是 <strong>VLA（Vision-Language-Action）</strong>：CLIP 是被动的观察者；早期 LLM 智能体（NavGPT）用 LLM 做高级规划器，但输出仍是高层指令，要靠独立的动作空间与控制模块执行；VLA 把<strong>动作纳入模型的原生输出空间</strong>——模型不再只是"决定向前移动"，而是直接生成<strong>导致机器人向前移动的 token</strong>。理解和动作生成统一进单一端到端框架，模型从"分离的大脑"变成"身心合一"的智能系统——真正的端到端学习由此开始：模型可以从自己动作的后果中学习。</p>
+</section>
+
+<!-- ============ ③ 四大能力 ============ -->
+<section id="sec3">
+  <div class="sec-head"><span class="sec-num">03</span><h2>LLM 解锁的四大能力</h2></div>
+
+  <figure class="p-img">
+    <img src="./vl06-llm/assets/vl06-zeroshot.png" alt="泛化与零样本导航" loading="lazy">
+    <figcaption>课件原页：泛化与零样本导航——LLM 的先验知识使智能体在从未见过的环境中寻找从未见过的目标成为可能；典型架构：LLM 顶层规划器 + 预训练底层策略执行子目标。</figcaption>
+  </figure>
+  <div class="pt-list">
+    <span><strong>① 高级推理与规划</strong>：作为常识知识库——理解空间关系（"在……上面 / 旁边"）、物体典型位置；作为任务分解器——把"把客厅打扫干净"拆成找垃圾桶 → 捡杂物 → 扔掉；"高层规划 + 底层控制"成为 LLM 时代具身系统的关键架构。计划形式灵活：自然语言子目标、结构化表征（PDDL）、甚至直接生成代码</span>
+    <span><strong>② 零样本泛化</strong>：智能体没在训练集见过微波炉，但 LLM 知道"微波炉是厨房电器，通常在台面上"——零样本导航直接源于先验知识。推理模式还在升级：从 NavCoT 的线性思维链到 VLTnet 的<strong>思维树</strong>——每步探索多条并行推理路径、评估有效性、必要时回溯，在不确定环境里更可靠</span>
+    <span><strong>③ 复杂指令理解</strong>：解析"如果看到红色的门就走进去，否则继续直走"（条件判断）、"走过厨房后在第二个门左转"（时序约束）。这类指令反过来催生了 ComplexBench 与 Trace 等新基准——嵌套约束的极限测试</span>
+    <span><strong>④ 交互式导航与对话</strong>：从单向"指令-执行"到双向"对话-协作"——智能体获得<strong>用自然语言输出</strong>的能力，可以主动提问澄清（CVDN / HANNA 式交互在 LLM 时代全部可解）；课件给的数据很有说服力：主动求助<strong>平均提问仅 1 次，成功率提升 ≥15%</strong>；提问触发机制可以是简单的"预测置信度低于阈值"，也可以用强化学习学会"什么时候问、问什么最划算"。讲师还举了一个温暖的应用：LLM 利用空间常识识别潜在危险（湿滑地面），为<strong>视障人士</strong>规划更安全的个性化路径——常识知识直接变成了关怀</span>
+  </div>
+  <p>讲师特别强调：这四项能力不是并列的四个功能，而是<strong>同一个核心的四种体现</strong>——LLM 在预训练中构建了一个丰富的、<strong>基于语言的世界模型</strong>。推理 = 应用这个世界模型生成逻辑序列；零样本 = 因为世界模型是抽象的（理解"椅子"这个概念，而非训练集里那几把椅子）；复杂指令理解 = 世界模型包含对语法语义的深刻理解；交互 = 智能体用世界模型推理自身知识状态（意识到"我不确定"时向外部查询）。</p>
+
+  <figure class="demo">
+    <figure class="p-img"><img src="./vl06-llm/assets/demo-shots/svg-cog.png" alt="动图 svg-cog" loading="lazy"><figcaption>动图 svg-cog（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+    <figcaption>动图 1 · LLM 作为认知核心：从感知到动作的完整决策回路（含 NavCoT 三步思维链）</figcaption>
+  </figure>
+</section>
+
+<!-- ============ ④ NavGPT ============ -->
+<section id="sec4">
+  <div class="sec-head"><span class="sec-num">04</span><h2>零样本导航：NavGPT</h2></div>
+
+  <figure class="p-img">
+    <img src="./vl06-llm/assets/vl06-navgptidea.png" alt="NavGPT：从专家到通才" loading="lazy">
+    <figcaption>课件原页：NavGPT 的核心想法——涌现出的大模型常识与推理能力可以直接用于 VLN，无需任何任务训练（zero-shot）；同一任务上的 SR 对比：微调的 DuET 约 68%，零样本 NavGPT 明显落后——但它的价值在范式验证，而非性能数字。</figcaption>
+  </figure>
+  <p>NavGPT 的动机是"专家模型 vs 通才模型"之争：传统 VLN 在有限的 R2R 数据上大量训练，过拟合、泛化差；NavGPT 把 LLM 当作<strong>零样本推理引擎</strong>——理解指令、识别地标、规划路径，全部靠预训练获得的知识。研究重心从"模型训练"转移到"系统设计与提示工程"。它的贡献不在性能数字，而在<strong>概念上的验证</strong>：最早把 LLM 作为"即插即用的机器人大脑"，完全通过文本与世界交互。</p>
+
+  <figure class="p-img">
+    <img src="./vl06-llm/assets/vl06-navgptarch.png" alt="NavGPT 模块化架构" loading="lazy">
+    <figcaption>课件原页：NavGPT 模块化架构——感知（Visual Foundation Models：BLIP2 图像描述 + 物体检测 + 深度估计，把视觉转成文本）、历史摘要（History Summarizer 周期性压缩轨迹日志）、指令，三者由 Prompt Manager 组装成结构化提示，LLM 输出 Thoughts + Action，Action Parser 解析执行。</figcaption>
+  </figure>
+  <p>当时还没有多模态大模型，LLM 只能读文本，所以 NavGPT 的系统设计全部围绕"<strong>把世界翻译给 LLM 听</strong>"：<strong>感知模块</strong>用一批视觉基础模型（图像描述、物体检测、深度估计）把高维视觉信号转成离散文本摘要；<strong>History Summarizer</strong> 用一次独立的 LLM 调用周期性总结越来越长的轨迹日志（省 token、保关键信息）；<strong>Prompt Manager</strong> 把五样东西组装成一个结构化提示——① 系统原则（"你是导航机器人，先思考再动作"）② 任务指令 ③ 历史摘要 ④ 当前感知（"你可以移动到以下试点：试点 1 看到什么物体距离多少……"）⑤ 动作格式（要求 JSON 输出 thoughts + action）。</p>
+  <div class="callout deeper">
+    <div class="co-title">⚠️ 模块化是双刃剑</div>
+    <p>模块化带来<strong>可解释性</strong>，也埋下<strong>级联误差</strong>的隐患：感知流水线依赖视觉基础模型，如果图像描述模型漏掉了一个关键地标，<strong>无论 LLM 推理多强，它都视而不见</strong>；历史摘要也可能丢掉关键信息。这正是后续工作转向端到端可训练 VLM 的原因——NavGPT-2 用 InstructBLIP 式联合学习对齐视觉与语言，减少离散模块间的误差传播。</p>
+  </div>
+
+  <figure class="p-img">
+    <img src="./vl06-llm/assets/vl06-navcot.png" alt="NavCoT 导航链内学习" loading="lazy">
+    <figcaption>课件原页：NavGPT 的延伸 NavCoT——通过<strong>参数高效微调（PEFT）</strong>让 LLM 适应 VLN 任务，训练 LLM 生成导航思维链：1. 想象（Imagine，根据指令和历史预测下一步景象）→ 2. 选择（Select，把想象景象与候选方向做视觉对比）→ 3. 决策（Decide）。</figcaption>
+  </figure>
+
+  <figure class="p-img">
+    <img src="./vl06-llm/assets/vl06-navgpt2.png" alt="NavGPT-2 混合式 VLM 微调" loading="lazy">
+    <figcaption>课件原页：NavGPT-2——平衡零样本与监督式两个极端的混合方案：VLM（InstructBLIP）的预训练理解能力 + 可训练策略网络（DUET 式图导航策略）的高效任务导向动作。</figcaption>
+  </figure>
+</section>
+
+<!-- ============ ⑤ MiC ============ -->
+<section id="sec5">
+  <div class="sec-head"><span class="sec-num">05</span><h2>交互式导航：March in Chat（MiC）</h2></div>
+
+  <p>REVERIE 的指令只有一句"Empty the washing machine on level one."（清空一层的洗衣机）——没有逐步路径描述，比 R2R 指令更抽象，最需要 LLM 出手。<strong>March in Chat（MiC）</strong>的流程可以看作智能体与 LLM 之间的一场持续对话：从任务开始时的一次<strong>静态规划</strong>，随着智能体"行进"（march）逐步过渡到<strong>动态重新规划</strong>。</p>
+
+  <figure class="p-img">
+    <img src="./vl06-llm/assets/vl06-mic.png" alt="MiC 整体框架" loading="lazy">
+    <figcaption>课件原页：MiC 整体框架——System of Systems 设计：目标导向静态规划（GOSP）给出初始假设与子任务 → 房间与物体感知（ROASP）作为"眼睛"实时描述环境 → 场景导向动态规划（SODP）在关键时刻与 LLM 对话生成细粒度指令，喂给 DUET 执行。</figcaption>
+  </figure>
+
+  <figure class="p-img">
+    <img src="./vl06-llm/assets/vl06-micmods.png" alt="MiC 的三个模块" loading="lazy">
+    <figcaption>课件原页：MiC 三模块刨析——① GOSP（目标导向静态规划）：任务开始时只运行一次，解析"洗衣机在洗衣房"式的目标-位置假设，前置给导航策略；② ROASP：用冻结的 CLIP 等模型把当前视觉环境转成文本（"我在卧室，看到床、台灯、枕头……"）；③ SODP：房间类型预测发生变化时才触发，与 LLM 对话生成下一步细粒度指令。</figcaption>
+  </figure>
+
+  <p>两个设计点值得细品。<strong>触发机制</strong>：SODP 不是每步都跑——只有当 ROASP 检测到<strong>房间类型预测发生变化</strong>（"我从厨房走到了卧室"）才触发重新规划；这是确定性的、事件驱动的对话调度。SODP 的提示词由三部分拼成：<strong>场景感知</strong>（把 LLM 推理铆在当前真实环境）、<strong>动态选择的演示</strong>（从 GOSP 阶段的结果中抽取最相关的示例，转写稿亦提到用 ground-truth 数据总结——两说并存，本质都是 few-shot 示教）、<strong>任务和历史</strong>（保证规划连贯性）。<strong>系统之系统</strong>：MiC 不造新模型，而是把 GPT-2（文本理解）、CLIP（视觉分类）、DUET（导航策略）这些现成的专业化模型编排成协同系统——创新在于<strong>用 LLM 对话作为接口与信息流控制</strong>：ROASP 是视觉→语言的接口，SODP 提示是状态→规划器的接口，生成的指令是规划器→动作策略的接口。模块化、可解释、可扩展，动作预测仍由训练好的策略网络保证有效性。</p>
+<figure class="p-img"><img src="./vl06-llm/assets/demo-shots/svg-mic.png" alt="动图 svg-mic" loading="lazy"><figcaption>动图 svg-mic（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+</section>
+
+<!-- ============ ⑥ NaVid ============ -->
+<section id="sec6">
+  <div class="sec-head"><span class="sec-num">06</span><h2>微调锻造专家：NaVid</h2></div>
+
+  <figure class="p-img">
+    <img src="./vl06-llm/assets/vl06-finetune.png" alt="从通用模型到专业智能体" loading="lazy">
+    <figcaption>课件原页：为什么微调——通用 LLM 知识渊博但缺乏具身导航需要的视觉接地 / 物理世界接地能力；预训练语料（互联网图文）与机器人第一视角传感器数据的分布差异构成"领域鸿沟"。</figcaption>
+  </figure>
+  <p>NavGPT / NavCoT / MiC 都直接用现成 GPT，没有动模型本身。若有数据与资源，完全可以<strong>专门锻造导航专家</strong>。三种微调策略：<strong>指令微调</strong>（用"指令 + 观测历史 → 动作"的文本样式教模型任务模式，最简单）；<strong>参数高效微调（PEFT）</strong>——全参训练成本太高，用 LoRA 只训练新增的小部分参数，达到接近全量微调的效果；<strong>多任务学习</strong>——把导航、视觉问答、轨迹预测等任务混训统一模型，学更通用的表征（NaviLLM / NaVid 都采用）。</p>
+
+  <figure class="p-img">
+    <img src="./vl06-llm/assets/vl06-navid.png" alt="NaVid 框架：抛弃中间表征" loading="lazy">
+    <figcaption>课件原页：NaVid 框架——抛弃传统 VLN 模型依赖的各种中间表征（图谱地图 / 深度图），输入只有 RGB 视频流 + 指令，输出直接可执行的底层动作；把 VLN 建模成视频理解问题。</figcaption>
+  </figure>
+  <p>NaVid 的核心思想是"<strong>基于视频的 VLM</strong>"解决 sim2real：人类导航时并不会在脑中构建精确度量地图、也不读里程计——我们靠<strong>连续视觉流 + 对历史的场景记忆</strong>。NaVid 照此建模，从根本上<strong>规避了里程计噪声、深度估计误差、建图不准带来的 sim2real gap</strong>——模拟器里容易拿到但在现实里误差大的信息，干脆不用。</p>
+
+  <figure class="p-img">
+    <img src="./vl06-llm/assets/vl06-navidenc.png" alt="NaVid 的视觉编码" loading="lazy">
+    <figcaption>课件原页：NaVid 编码——每帧生成两种视觉 token：<strong>指令无关 token</strong>（prompt-assisted：编码整帧的完整视觉内容，每帧 64 个）与<strong>指令查询 token</strong>（instruction-query：由语言 embedding 对视觉特征做<strong>交叉注意力</strong>生成，只捕捉与指令相关的部分，每帧 4 个——指令说找红色沙发就重点关注红色物体）；输入 LLM 的序列由"指令 token + 历史帧 token（小 token 省）+ 当前帧 token（保留更多信息）+ 特殊导航 token"组成。</figcaption>
+  </figure>
+  <p>框架上 NaVid 是端到端系统：预训练视觉编码器（ViT 类，LLaMA-VID 架构）+ 预训练 LLM（Vicuna-7B），靠一个可训练的 connector 对齐。策略形式化为 LLM 的自回归预测，损失就是动作序列的负对数似然：</p>
+  <div class="formula-box">$$p(a_t \mid s_{\le t}) \;=\; \prod_j p\big(a_{t,j} \mid a_{t,\lt j},\, s_{\le t}\big) \qquad\quad L = -\log \prod_i p_\theta\big(a_i \mid s_{\le i},\, \phi_{\text{VLN}}\big)$$
+    <div class="f-cap">动作文本（如 "forward 0.25 m, rotate 15°"）逐 token 自回归生成，解析后发给机器人控制——动作就是语言，语言就是动作（VLA 的雏形）</div>
+  </div>
+
+  <figure class="p-img">
+    <img src="./vl06-llm/assets/vl06-navidarch.png" alt="NaVid 整体框架" loading="lazy">
+    <figcaption>课件原页：NaVid 整体框架——视频编码器 + connector + LLM 的完整数据流，输出离散动作文本（forward / turn left / turn right / stop）。</figcaption>
+  </figure>
+
+  <figure class="p-img">
+    <img src="./vl06-llm/assets/vl06-naviddata.png" alt="NaVid 的微调策略：混合训练" loading="lazy">
+    <figcaption>课件原页：NaVid 的数据中心微调——混合训练（co-training）：<strong>模拟 VLN 数据 51.0 万样本</strong>（50 万指令-动作规划样本 + 1 万指令-推理样本——后者是 Speaker 式逆向任务"从视频和动作回归指令"）+ <strong>真实世界数据 76.3 万样本</strong>（网络图文对，丰富视觉语言知识库、弥合 sim2real）。</figcaption>
+  </figure>
+</section>
+
+<!-- ============ ⑦ 挑战与总结 ============ -->
+<section id="sec7">
+  <div class="sec-head"><span class="sec-num">07</span><h2>关键挑战与总结</h2></div>
+
+  <p>LLM 带来巨大进步，但把它放进物理世界要过三关：<strong>接地（grounding）</strong>、<strong>幻觉（hallucination）</strong>与 <strong>Sim2Real Gap</strong>。</p>
+  <div class="pt-list">
+    <span><strong>接地问题</strong>：LLM 从文本学的是语言的统计规律，没亲身经历过文本指涉的物理世界——知识是<strong>非具身的（disembodied）</strong>。如何把抽象符号与智能体的物理感知有效对接，涵盖空间关系理解、物体物理功能推断、自身行为后果预测</span>
+    <span><strong>Sim2Real Gap</strong>：模拟器与真实世界在物理引擎、视觉渲染、传感器噪声上的差异无法避免——模拟器里学的策略到真机上性能大幅下降（第七、八章的主角）。对策已有一批：NaVid <strong>少用模拟器特有信息</strong>（放弃深度 / 里程计）、<strong>Navila</strong> 引入真实世界的人类漫游视频弥合鸿沟、<strong>域随机化</strong>（在模拟中随机改变环境与视觉外观）与构建<strong>照片级高保真模拟器</strong></span>
+  </div>
+
+  <figure class="p-img">
+    <img src="./vl06-llm/assets/vl06-hallucination.png" alt="幻觉问题与 RAG 缓解" loading="lazy">
+    <figcaption>课件原页：幻觉问题——具身场景的独特形式：不是"生成不实文本"，而是<strong>规划未接地到当前可观测环境</strong>（指令说"把刀具放进洗碗机"，环境里根本没有洗碗机，LLM 凭空想象出一个并生成"打开洗碗机"步骤）。缓解：检索增强生成（RAG）——生成计划前先从动态场景图 / 物体列表检索相关事实，迫使推理基于真实状态而非过时的参数化知识。</figcaption>
+  </figure>
+  <p>幻觉在具身智能体里更危险：机器人会执行无意义甚至危险的动作（把刀具放进空橱柜、在光秃秃的墙上按按钮）。近期研究（Hallucination 系统性分析）发现不同类型的不一致性触发幻觉的概率不同——<strong>目标物体缺失比同义词替换更容易引发幻觉</strong>：LLM 能理解概念相似性，却不能严格恪守观测事实。</p>
+
+  <div class="callout deeper">
+    <div class="co-title">💡 深入理解：三个挑战，一个根源</div>
+    <p>接地、幻觉、Sim2Real 表面是三个问题，根源相通——<strong>LLM 缺乏一个真正的、因果的世界模型</strong>。它知道的是统计相关性（"冰箱和厨房经常一起出现"），不是因果性（"推杯子会移动，推太用力会掉到地上摔碎"）。接地难，因为知识是相关性而非因果性；幻觉发生在"观测与统计先验相悖"的时刻——一个拥有因果模型的智能体被要求操作不存在的物体时，能立刻识别指令与物理现实的矛盾；Sim2Real 则可视为"模拟世界模型无法泛化到真实世界模型"的失败案例。所以根本的出路不是继续堆数据和微调，而是<strong>让智能体自主构建、验证并完善具有因果性的内部世界模型</strong>——这可能是通往真具身智能的关键一步。</p>
+  </div>
+
+  <div class="summary-grid">
+    <div class="sum-card">
+      <div class="s-num">要点 1</div>
+      <div class="s-title">范式转变：发现 → 接地</div>
+      <p>传统 IL/RL 自下而上从数据中"发现"概念，LLM 方法自上而下把预存知识"接地"到当前环境——数据从知识来源降级为对齐材料，数据利用率与泛化同时提升。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 2</div>
+      <div class="s-title">四大能力一个核心</div>
+      <p>推理规划 / 零样本泛化 / 复杂指令理解 / 交互对话，全部源自 LLM 的"基于语言的世界模型"——抽象、可组合、可查询自身不确定性。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 3</div>
+      <div class="s-title">三条技术路线</div>
+      <p>零样本（NavGPT：视觉转文本 + prompt manager，可解释但级联误差；NavCoT / NavGPT-2 逐步补课）→ 交互式（MiC：系统之系统，事件驱动对话重规划）→ 微调专家（NaVid：RGB 视频 + 指令端到端出动作，co-training 127 万样本）。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 4</div>
+      <div class="s-title">三大挑战一个根源</div>
+      <p>接地 / 幻觉 / Sim2Real 都指向"缺因果世界模型"；RAG 等方案是止血，真正的解药可能是让智能体自主构建并验证因果世界模型。</p>
+    </div>
+  </div>
+
+  <div class="callout good">
+    <div class="co-title">📝 作业 · Project 3（REVERIE 数据集与 DUET 模型）</div>
+    <p>配套预习资料：<strong>Project 3：REVERIE 数据集与 DUET 模型</strong>——上手目标驱动导航的双任务设定（导航 + 物体定位），并复现 DUET 的图结构导航策略，为本章 MiC"LLM 对话 + DUET 执行"的组合提供底座。</p>
+  </div>
+
+  <div class="callout deeper">
+    <div class="co-title">📐 与站内课程的坐标</div>
+    <p>"高层规划 + 底层控制"的分工在自动驾驶线里就是现成的分层架构：<strong>LLM 任务分解 ↔ 老王课"导航规划给出粗路径、行为决策给意图、规划模块执行"</strong>；MiC 的"事件驱动重规划" ↔ 规划系统的"重规划触发条件设计"（换道意图变化 / 路径受阻才重算，而不是每帧重算）；NaVid"少用模拟器特有信息" ↔ 控制课"依赖里程计的组合导航 vs 视觉导航的传感器冗余取舍"——同样的工程判断，在不同的身体上重演。</p>
+  </div>
+
+  <h3><span class="h3-tick">▸</span>思考题</h3>
+  <ol class="pts">
+    <li>"概念的发现"转向"概念的接地"——请用一句话向不懂深度学习的人解释这个转变，并用第四章的一个失败案例（如"见走廊必右转"）说明旧范式为什么脆弱。</li>
+    <li>NavGPT 的感知流水线漏掉关键地标时，"LLM 再聪明也没用"——从信息论角度解释级联误差为什么在模块化系统里不可避，端到端 VLM（NavGPT-2 / NaVid）用什么机制缓解？</li>
+    <li>MiC 只在房间类型变化时触发 SODP 重规划——如果任务改成在同一个大房间内找小物体（房间不变），这个触发机制会失效吗？设计一个更通用的触发条件。</li>
+    <li>NaVid 抛弃深度与里程计是为了 sim2real——但第一章说过深度估计帮助划定可通行区域。NaVid 靠什么补回这个信息？（提示：视频流本身 + LLM 的推理）</li>
+    <li>"目标物体缺失比同义词替换更易引发幻觉"——结合 RAG 的机制解释为什么缺失场景更危险，并设计一个检测幻觉的判据。</li>
+    <li>三个挑战共同的根源是"缺因果世界模型"。举一个你熟悉的机器人或自动驾驶系统的例子，说明它身上哪些模块其实已经在做"小范围因果建模"。</li>
+  </ol>
+</section>
+
+
+</section></main>
+<header class="hero"><div class="container"><div class="kicker">07 · 视觉语言导航 VLN</div><h1>空中视觉语言导航：从拓扑图跳棋到三维连续飞行</h1><p class="sub">地面室内 VLN 讲完，本章把具身导航"从地面带到天空"——无人机听懂"飞跃那座桥梁，红色建筑物附近降落"，在大规模城市级 3D 环境里自主飞行。这不是换个场景的小改动，而是<strong>问题结构的升级</strong>：动作空间从 3 自由度跳到 6 自由度（指数级膨胀）、语义景观从稠密变稀疏、Sim2Real 因空气动力学而加剧。课程按"挑战 → 模型 → 生态"推进：UAV-VLN 的 LLM 语义规划 + 自动任务规划器、VLFly 打破离散动作输出连续速度、OpenFly-Agent 直接把动作变成 LLM 词表里的 token；生态侧从 AirSim（UE 渲染 + 物理引擎）到 AerialVLN（第一个 Air VLN 基准），再到 OpenFly 的自动化数据工具链——把"人类飞行员手飞 + 人工标指令"的劳动密集流程，换成"点云采集 → 语义分割 → 轨迹生成 → VLM 写指令"的流水线。</p><div class="badges"><span class="badge">6 自由度连续控制</span><span class="badge">UAV-VLN / VLFly / OpenFly</span><span class="badge">AirSim · AerialVLN</span><span class="badge">自动化数据工具链</span></div></div></header>
+<main class="container has-math"><section>
+
+
+<!-- ============ ① 演进 ============ -->
+<section id="sec1">
+  <div class="sec-head"><span class="sec-num">01</span><h2>从地面到天空：具身导航的演进</h2></div>
+
+  <p>前六章的 VLN 几乎都发生在<strong>室内、基于导航图的离散约束环境</strong>——这种设定无形中简化了动作空间和环境表示（每步只是"从 k 个相邻节点里选一个"）。当任务转移到室外乃至空中，就必须从这些离散、简化的模型，转向<strong>广阔、非结构化三维空间中的连续控制</strong>。<strong>空中视觉语言导航（Air VLN）</strong>让无人机（UAV）智能体理解自然语言指令与视觉线索，在大规模 3D 室外环境中完成导航——这也是低空经济（送货、救援）等应用背后的核心技术。</p>
+
+  <figure class="p-img">
+    <img src="./vl07-air/assets/vl07-task.png" alt="用语言导航三维空间" loading="lazy">
+    <figcaption>课件原页：Air VLN 任务的输入-处理-输出——输入 = 自然语言指令 + 机载摄像头以自我为中心的视觉数据流（RGB / RGB-D）；输出 = 一系列低级控制指令（连续速度指令或离散动作，如"向前移动十米、左转"），共同构成一条可执行、不碰撞的飞行轨迹。</figcaption>
+  </figure>
+
+  <figure class="p-img">
+    <img src="./vl07-air/assets/vl07-compare.png" alt="地面 VLN 与空中 VLN 的比较分析" loading="lazy">
+    <figcaption>课件原页：地面 VLN vs 空中 VLN 的多维度对比——动作空间、环境规模、动作类型、推理复杂性全面升级。</figcaption>
+  </figure>
+  <p>这种升级不只是参数变大：从二维平面导航到三维空间导航，智能体必须理解<strong>"飞跃"、"从下面穿过"</strong>这类地面任务里不存在的空间概念；指令不再是简单的方向序列，而是描述复杂时空行为的语言（"沿着公园的边缘飞行"），对 LLM 式的理解与推理能力提出更高要求。</p>
+
+  <figure class="demo">
+    <figure class="p-img"><img src="./vl07-air/assets/demo-shots/svg-air.png" alt="动图 svg-air" loading="lazy"><figcaption>动图 svg-air（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+    <figcaption>动图 1 · 从地面到天空：离散拓扑图导航 vs 3D 连续控制</figcaption>
+  </figure>
+</section>
+
+<!-- ============ ② 挑战 ============ -->
+<section id="sec2">
+  <div class="sec-head"><span class="sec-num">02</span><h2>空中导航的独特挑战</h2></div>
+
+  <h3><span class="h3-tick">▸</span>挑战一：三维路径规划与六自由度控制</h3>
+  <div class="pt-list">
+    <span><strong>自由度爆炸</strong>：地面机器人自由度有限；无人机在完整的<strong>六自由度（6-DoF：位置 x/y/z + 姿态翻滚/俯仰/偏航）</strong>空间中运行，动作空间复杂性呈指数级增长，传统路径规划算法在计算上变得难以处理</span>
+    <span><strong>轨迹规划</strong>：不仅是找一系列导航点，还要生成<strong>平滑且动态可行</strong>的飞行路径——必须考虑无人机的物理约束，输出连续的速度与控制指令，而非离散动作</span>
+    <span><strong>三维避障</strong>：在杂乱的三维环境中避开静态障碍物（建筑、树木）甚至动态障碍物（其他飞行器、鸟类），需要实时、全方位的感知与规划</span>
+  </div>
+
+  <h3><span class="h3-tick">▸</span>挑战二：从空中视角进行语义理解</h3>
+  <figure class="p-img">
+    <img src="./vl07-air/assets/vl07-semantics.png" alt="从空中视角进行语义理解" loading="lazy">
+    <figcaption>课件原页：感知的三重转变——多变的视角（高度与角度变化使物体外观急剧改变，一致性识别困难）、稀疏的语义景观（广阔视野中相关地标小、远、易混淆，跨模态对齐困难）、对鲁棒语义分割的需求（俯视/倾斜视角下把像素分为建筑/道路/植被以理解环境结构）。</figcaption>
+  </figure>
+
+  <h3><span class="h3-tick">▸</span>挑战三：连接仿真与真实世界的无人机部署</h3>
+  <figure class="p-img">
+    <img src="./vl07-air/assets/vl07-simreal.png" alt="Sim2Real 的级联效应" loading="lazy">
+    <figcaption>课件原页：Sim2Real 的级联效应与范式转变——无法建模的物理效应、传感器噪声、视觉差异使仿真策略在现实中表现不佳；空气动力学与风力更难精确建模，无人机 Sim2Real 更严重。缓解：高保真模拟器（AirSim 用 UE）、域随机化（光照/天气/纹理变化）、零样本迁移（VLFly 仅靠模拟数据直接部署）。</figcaption>
+  </figure>
+
+  <div class="callout deeper">
+    <div class="co-title">💡 深入理解：挑战是相互关联的连锁反应</div>
+    <p>讲师强调这些挑战不是并列的孤立题：<strong>6-DoF → 搜索空间膨胀 → 更长更复杂的轨迹 → 稀疏环境中长时间保持跨模态对齐（感知恶化）→ 含 6-DoF 动力学的复杂系统更难仿真 → Sim2Real gap 进一步扩大</strong>。单点突破会被其他环节卡住。更根本的是飞行动力学迫使范式转变：地面智能体可以在每个路点做<strong>反应式决策</strong>，无人机无法瞬间停止——必须规划平滑且物理可行的轨迹，从"state → action 策略"转向<strong>长时程规划与基于模型的前瞻推理</strong>（如用 LLM 构想未来观测的智能体），需要某种能预测行为后果的机制——讲师特意说"不一定非得是世界模型，世界模型只是其中一种思路"——与第六章结尾的因果世界模型呼应。</p>
+  </div>
+<figure class="p-img"><img src="./vl07-air/assets/demo-shots/svg-fly.png" alt="动图 svg-fly" loading="lazy"><figcaption>动图 svg-fly（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+</section>
+
+<!-- ============ ③ 模型 ============ -->
+<section id="sec3">
+  <div class="sec-head"><span class="sec-num">03</span><h2>架构与模型：UAV-VLN / VLFly / OpenFly-Agent</h2></div>
+
+  <h3><span class="h3-tick">▸</span>UAV-VLN：LLM 语义规划 + 自动任务规划器</h3>
+  <figure class="p-img">
+    <img src="./vl07-air/assets/vl07-uav.png" alt="UAV-VLN 概念框架" loading="lazy">
+    <figcaption>课件原页：UAV-VLN 概念框架——Human Prompt + Action Space → LLM 分解出 Sub-goal 1..N → Automatic Task Planner 映射为低层计划。模块化端到端框架，把复杂导航任务分解为高级语义规划与低级视觉执行两层。</figcaption>
+  </figure>
+  <p>UAV-VLN 按四个顺序阶段运行（形式化：指令为词序列 $W = (w_1, w_2, \dots)$，动作空间为预定义离散动作集合）：<strong>① 接收输入</strong>——自然语言指令 + 预设动作空间（提前告诉 LLM"你能执行哪些动作，别预测执行不了的"）；<strong>② 语义分解</strong>——轻量级微调的 LLM（TinyLlama 1.1B）把"飞到公园的椅子旁，找到垃圾桶"分解成结构化子目标（<span class="mono">fly to: park bench</span>、<span class="mono">find: trash can</span>）；<strong>③ 任务规划</strong>——确定性算法模块充当语义规划与物理执行之间的桥梁，把每个子目标映射成低层动作序列（<span class="mono">accelerate, turn left, move forward, decelerate…</span>）；<strong>④ 执行与对齐</strong>——无人机执行计划，庞大的视觉模型（DETR 类）实时检测定位子目标物体，实现文本与视觉世界的精确对齐，按严格终止条件判定任务完成。这正是第六章"高层规划 + 底层控制"架构在空中的落地。</p>
+
+  <h3><span class="h3-tick">▸</span>VLFly：打破两大瓶颈，输出连续速度</h3>
+  <figure class="p-img">
+    <img src="./vl07-air/assets/vl07-vlflybot.png" alt="VLFly 针对的两大瓶颈" loading="lazy">
+    <figcaption>课件原页：VLFly 的两个靶子——瓶颈一泛化能力差（模仿学习/强化学习的端到端模型在训练环境出色、分布外急剧下降）；瓶颈二依赖离散动作空间（预定义固定动作与真实飞行物理不符，轨迹生硬，难以精细平滑控制）。</figcaption>
+  </figure>
+  <figure class="p-img">
+    <img src="./vl07-air/assets/vl07-vlfly.png" alt="VLFly 框架" loading="lazy">
+    <figcaption>课件原页：VLFly 框架——高度模块化三模块：① Instruction Encoding Model（LLaMA-3-8B 把抽象指令重构成面向目标的视觉搜索 prompt："学生可以放教科书的地方" → "我的目标图像是一张背包的照片"，再经 Prompt Formatter）→ ② Goal Retrieval Model（CLIP 在候选目标图像池中检索语义最相关的目标）→ ③ Waypoint Planning Module（Transformer 主干 + goal fusion：历史观测序列 + 目标 token → Self-Attention / MLP 预测未来一系列以自我为中心的相对导航点 + 时间距离分量），右下为真机部署示例。</figcaption>
+  </figure>
+  <p>VLFly 不追求大一统端到端"黑箱"，而是把任务拆成<strong>指令理解 / 目标接地 / 运动规划</strong>三个逻辑独立的子问题，各用最擅长的预训练模型：LLM 处理抽象意图、CLIP 做跨模态检索、专门的 Transformer 规划器生成平滑轨迹——waypoint planning 模块的输出除了未来一系列以自我为中心的相对导航点，还包括<strong>到达目标所需的时间估计</strong>（配合连续速度指令，服务真实飞行控制）。消融实验验证了"分而治之"：把任一模块替换成统一端到端模型，系统性能都显著下降——语义理解与目标检索分开处理，比一个模型包办更高效，还带来可解释性与可调试性。它的目标是<strong>零样本部署</strong>：不做任务微调，仅靠模拟数据的泛化能力直接上真机。</p>
+
+  <h3><span class="h3-tick">▸</span>OpenFly-Agent：动作即 token 的 VLA 路线</h3>
+  <figure class="p-img">
+    <img src="./vl07-air/assets/vl07-openflyagent.png" alt="OpenFly-Agent 概念框架" loading="lazy">
+    <figcaption>课件原页：OpenFly-Agent 概念框架——基于 OpenVLA 适配：视觉编码器（DINOv2 空间特征 + SigLIP 高层语义双流）→ 投影模块（视觉嵌入映射到语言输入空间）→ 语言主干（70 亿参数 Llama 2）→ 动作生成（动作作为 LLM 词表中的 token 自回归预测，解码为可执行命令）。</figcaption>
+  </figure>
+  <p>OpenFly-Agent 不从零构建，而是把强 VLA 模型 OpenVLA 拿来适配：把无人机的连续动作维度<strong>离散化成 LLM 词表里的 token</strong>，自回归预测下一个动作 token——第六章讲的 VLA"动作即语言"在这里完整落地。双流视觉编码器（DINOv2 提供底层空间特征、SigLIP 提供高层语义理解）进一步增强空间推理能力。</p>
+</section>
+
+<!-- ============ ④ 生态 ============ -->
+<section id="sec4">
+  <div class="sec-head"><span class="sec-num">04</span><h2>生态系统：AirSim · AerialVLN · OpenFly</h2></div>
+
+  <figure class="p-img">
+    <img src="./vl07-air/assets/vl07-airsim.png" alt="Microsoft AirSim" loading="lazy">
+    <figcaption>课件原页：Microsoft AirSim（已归档，由 Project AirSim 继承）——以 UE 插件形式接入：继承 Unreal Engine 基于物理的渲染（光线追踪、材质物理交互、阴影、镜面反射）与大量预建环境，外加一套好用的<strong>碰撞检测系统</strong>；物理上集成 PhysX（质量/惯性/空气阻力系数/电机力矩，按推力系数、功率系数、空气密度、螺旋桨直径计算螺旋桨推力）；传感器覆盖 RGB / 深度 / IMU / 气压 / 磁力 / GPS / 激光雷达（LiDAR）/ 测距传感器等全数据流。</figcaption>
+  </figure>
+  <p>讲师的工程判断很直接：Air VLN 里模型本身难，但现在大家主要靠大模型解决——而<strong>大模型要数据和环境喂</strong>，所以模拟器与数据工具链才是真正的瓶颈。AirSim 的核心目标就是为自主系统研究<strong>尽量减小 Sim2Real 的鸿沟</strong>；它的价值在于"不用重复造模拟器"：把插件丢进任何 UE 环境就能用，还强调<strong>环境多样性</strong>（天气、时间变化）来训练鲁棒模型。</p>
+
+  <figure class="p-img">
+    <img src="./vl07-air/assets/vl07-aerial.png" alt="AerialVLN 基准" loading="lazy">
+    <figcaption>课件原页：AerialVLN 基准三卡——AirVLN 模拟器（基于虚幻引擎开发的高保真 3D 模拟器，25 个逼真城市场景、支持连续导航、向社区开放下载）、AerialVLN 数据集（超过 25,000 条自然语言指令 + 8,446 条专家演示轨迹，覆盖 25 个不同城市环境；另有短路径版 AerialVLN-S，全套模拟器资源约 235 GB）、基线模型与里程碑发现（基线性能与人类表现之间存在显著差距，正式确立其为一个全新的困难基准）。</figcaption>
+  </figure>
+  <p>2023 年的 <strong>AerialVLN</strong> 是 Air VLN 的转折点：之前"视觉引导无人机导航"只是概念，没有标准化任务定义、评估指标与工具；AerialVLN 第一次把抽象想法变成具体工程问题——模拟器 + 数据集 + 基线模型 + SPL 等评估指标，扮演了领域"催化剂"。全套模拟器资源约 235 GB，可在 HuggingFace 上下载。基线模型沿用地面 VLN-CE 的 CMA（跨模态对齐）架构：</p>
+  <figure class="p-img">
+    <img src="./vl07-air/assets/vl07-cma.png" alt="AerialVLN 的 CMA 基线模型" loading="lazy">
+    <figcaption>课件原页：AerialVLN 基线——CMA（Cross-Modal Alignment）架构：CNN 编码深度信息，Bi-LSTM 编码指令，两路视觉信息经 instruction attention / cross-modal attention 融合，GRU 解码输出动作——地面 Chapter 3 的经典架构直接平移到空中，也说明空中任务的难度（baseline 与人类表现差距巨大）。</figcaption>
+  </figure>
+
+  <figure class="p-img">
+    <img src="./vl07-air/assets/vl07-openfly.png" alt="OpenFly 平台" loading="lazy">
+    <figcaption>课件原页：OpenFly 平台——不止是数据集，而是三大组件构成的生态系统：① 自动化工具链（高效可扩展生成数据）② 大规模数据集（8,400 条人类飞行员路径 + 25,000 条语言指令，覆盖城市场景）③ OpenFly-Agent（VLA 基座模型）。</figcaption>
+  </figure>
+  <figure class="p-img">
+    <img src="./vl07-air/assets/vl07-toolchain.png" alt="OpenFly 数据生成工具链" loading="lazy">
+    <figcaption>课件原页：OpenFly 数据生成工具链四阶段——① 多元环境集成与点云采集（UE / GTA 环境 + Google Earth 地理数据 + 3D 高斯泼溅照片级重建）→ ② 自动场景语义分割（识别建筑、桥梁、道路等关键地标并赋予语义）→ ③ 自动背景轨迹生成（在拓扑地图上用 RHR 等防碰撞路径规划算法批量搜索可行轨迹）→ ④ 基于 VLM 的指令生成（把无人机视角图像喂给 GPT-4o / VLM，自动写出人类风格的连贯指令）。</figcaption>
+  </figure>
+  <p>工具链是 OpenFly 的核心贡献：此前 Air VLN 数据生成是<strong>劳动密集型</strong>的——人类飞行员在模拟器里手飞轨迹 + 人工标注指令，效率低、成本高、难规模化；四阶段流水线把全过程自动化，且可<strong>在任意环境中快速生成"环境 + 轨迹 + 指令"三件套</strong>——这正是 sim2real 与泛化研究的燃料工厂。与 AerialVLN 相比：OpenFly 数据量大得多（自动生成 vs 人工标注），场景数少但可快速扩展（接入 UE / GTA / 3DGS），标注全自动，定位更偏"可扩展平台"而非静态数据集。</p>
+</section>
+
+<!-- ============ ⑤ 总结 ============ -->
+<section id="sec5">
+  <div class="sec-head"><span class="sec-num">05</span><h2>本章总结</h2></div>
+
+  <div class="summary-grid">
+    <div class="sum-card">
+      <div class="s-num">要点 1</div>
+      <div class="s-title">任务结构的升级</div>
+      <p>室内离散导航图 → 城市级 3D 连续控制；3-DoF → 6-DoF；"到点停下" → 生成平滑动态可行的飞行轨迹；指令出现"飞跃 / 从下面穿过"等新空间概念。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 2</div>
+      <div class="s-title">挑战是连锁反应</div>
+      <p>6-DoF → 搜索空间爆炸 → 长轨迹 → 稀疏语义景观 + 跨模态对齐恶化 → 含气动效应的系统更难仿真 → Sim2Real 扩大。飞行动力学迫使范式从反应式决策转向长时程规划与前瞻推理（世界模型）。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 3</div>
+      <div class="s-title">三种模型路线</div>
+      <p>UAV-VLN：LLM 分解子目标 + 确定性任务规划器（高层规划 + 底层控制）；VLFly：指令理解 / CLIP 目标检索 / Transformer 路点规划三模块分而治之，直接输出连续速度、零样本部署；OpenFly-Agent：VLA 路线，动作离散化成 LLM 词表 token 自回归预测。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 4</div>
+      <div class="s-title">生态决定上限</div>
+      <p>AirSim（UE 渲染 + PhysX 气动 + 全传感器）解决"环境从哪来"；AerialVLN 定标准（模拟器 + 25k 指令 + CMA 基线）；OpenFly 工具链（点云 → 语义分割 → 自动轨迹 → VLM 写指令）把数据生产从劳动密集变成流水线。</p>
+    </div>
+  </div>
+
+  <div class="callout good">
+    <div class="co-title">📝 作业 · Project 4（AerialVLN 模拟器与 AirVLN 任务）</div>
+    <p>配套预习资料：<strong>Project 4：AerialVLN 模拟器与 AirVLN 任务</strong>——在 UE 级城市模拟器里跑通连续控制的空中导航：加载城市场景、理解 6-DoF 动作空间、用 CMA 基线复现一条指令-轨迹对，体会空中任务与室内离散任务的难度差距。</p>
+  </div>
+
+  <div class="callout deeper">
+    <div class="co-title">📐 与站内课程的坐标</div>
+    <p>空中 VLN 与自动驾驶线的对应最直接：<strong>连续速度/角速度输出 ↔ Course 04 的控制层与 MPC</strong>（都是把"高层意图"翻译成动力学可行指令）；"平滑且动态可行的轨迹" ↔ 深蓝课 minimum-snap / 软硬约束轨迹优化的目标函数；"6-DoF 搜索空间爆炸" ↔ 规划课里"采样空间维度灾难"；OpenFly 工具链的"自动生成轨迹 + VLM 写指令" ↔ 数据闭环思想——老王课里"数据是规划的燃料"在具身智能领域同样成立。</p>
+  </div>
+
+  <h3><span class="h3-tick">▸</span>思考题</h3>
+  <ol class="pts">
+    <li>地面 VLN 的"每个路点反应式决策"在空中为什么行不通？从动力学角度说明"无法瞬间停止"如何改变决策的时间结构。</li>
+    <li>UAV-VLN 给 LLM 一个"预定义动作空间"作为输入——这个设计解决什么问题？如果动作空间设计得太粗或太细，分别会发生什么？</li>
+    <li>VLFly 的指令编码模块把"学生可以放教科书的地方"重构成"一张背包的照片"——这个"抽象意图 → 可搜索视觉目标"的转换为什么是后续任务成功的前提？CLIP 在其中扮演什么角色？</li>
+    <li>OpenFly-Agent 把连续动作离散化成 token——离散化粒度如何影响性能（对照第二章 VLN-CE"0.25m / 15°"的设计权衡）？</li>
+    <li>AerialVLN 的 CMA 基线直接沿用地面架构——它在哪个挑战上最吃亏？结合"稀疏语义景观"与"6-DoF"说明。</li>
+    <li>OpenFly 用 VLM 自动写指令——合成指令的"幻觉"风险（第六章）在数据生成场景下会变成什么问题？与用于推理时相比，这里的风险是更轻还是更重？为什么？</li>
+  </ol>
+</section>
+
+
+</section></main>
+<header class="hero"><div class="container"><div class="kicker">08 · 视觉语言导航 VLN</div><h1>机器人上的 VLN：从仿真到物理世界的最后一公里</h1><p class="sub">全课程的最后一站，也是所有前七章的"结账"时刻：仿真器里刷到 80% 的模型，放到真实机器人上成功率掉了约 30%——这<strong>最后一公里</strong>才是具身智能的真考场。本章先把 Sim2Real Gap 用 MDP 语言彻底解构（状态 / 动作 / 转移 / 奖励四个组件处处有偏），给出领域随机化、系统辨识（SysID）、领域自适应三大方法论；再沿"感知驱动 → LLM 零样本 → 端到端 VLA"的路线解剖四个前沿架构：<strong>GVNav</strong>（低视点与遮挡问题的精巧模块设计）、<strong>SmartWay</strong>（MLLM 零样本导航器 + 回溯机制）、<strong>NaVid</strong>（第六章的视频 VLM，真机表现最佳）、<strong>Uni-NaVid</strong>（统一 VLA + 在线令牌合并 + 前瞻动作规划，专才到通才）。最后以一张六阶段课程总结图收束全程。</p><div class="badges"><span class="badge">Sim2Real 三大方法论</span><span class="badge">GVNav / SmartWay / NaVid</span><span class="badge">Uni-NaVid：专才 → 通才</span><span class="badge">在线令牌合并 · 前瞻规划</span></div></div></header>
+<main class="container has-math"><section>
+
+
+<!-- ============ ① Sim2Real ============ -->
+<section id="sec1">
+  <div class="sec-head"><span class="sec-num">01</span><h2>从仿真到物理世界：鸿沟解构与三大方法论</h2></div>
+
+  <p>在机器人学中，直接在物理硬件上训练成本高、耗时长、有安全风险——所以仿真环境成了训练策略的理想平台（安全、快速、大规模）。但<strong>仿真器终究是现实世界的简化模型</strong>，"仿真到现实鸿沟（Sim-to-Real Gap）"由此产生：仿真中表现优异的策略，部署到真实机器人上性能大幅下降。</p>
+
+  <figure class="p-img">
+    <img src="./vl08-robot/assets/vl08-drop.png" alt="具身 VLN 的性能下降" loading="lazy">
+    <figcaption>课件原页：真实 VLN 的性能下降——当前连续环境 VLN-CE 模型从仿真迁移到物理环境时，成功率下降约 30%；原因三卡：有限的机器人观测空间（摄像头安装位置与 FOV 受物理形态限制，仿真却假设 360° 全景）、真实物理挑战（碰撞、跌倒、运动卡滞、执行器误差在仿真中被简化甚至忽略）、跨形态因素（人类视点高度训练的模型部署到低矮机器狗上因视角不匹配严重下降）。</figcaption>
+  </figure>
+
+  <p>把鸿沟放进 POMDP 语言里看（呼应第四章的形式化），<strong>四个组件处处有偏</strong>：<strong>状态空间 $S$</strong>——真实传感器受光照变化、噪声、物理抖动影响，仿真数据理想化 → 分布偏移；<strong>动作空间 $A$</strong>——仿真里"前进 0.5 m"完美执行，现实中电机延迟、摩擦力、地面材质未被建模，相同指令产生不同结果；<strong>转移 $T$</strong>——接触力、摩擦、空气动力学建模不准，执行动作后进入下一状态的概率分布不同；<strong>奖励 $R$</strong>——状态空间的差异使"是否到达目标点"的判断本身出现偏差。</p>
+
+  <figure class="p-img">
+    <img src="./vl08-robot/assets/vl08-complex.png" alt="多领域复合型难题" loading="lazy">
+    <figcaption>课件原页：鸿沟的解构结论——Sim2Real 不是单一问题，而是涵盖视觉感知、物理与机器人形态等多领域的复合型难题。这解释了现代机器人学为何越来越倾向模块化与分层化方案：高层视觉语言推理与底层运动控制解耦，视觉模块用域随机化、运动模块用系统辨识，各治各的病。</figcaption>
+  </figure>
+
+  <p>课件的"鸿沟解构"把复合题拆成<strong>两大类</strong>，各自还能再往下钻：<strong>视觉鸿沟</strong>三个来源——① <strong>照片级真实感 ≠ 物理保真度</strong>：场景可以渲染得很真，但物理行为与现实大相径庭；② <strong>光照与纹理</strong>：真实世界的眩光、阴影、动态光照与纹理瑕疵远比合成图像复杂多样；③ <strong>传感器噪声</strong>：真实摄像头有像素/颜色噪声，移动中还有运动模糊与镜头畸变，仿真里统统不存在。<strong>物理与动力学鸿沟</strong>的核心则是<strong>物理引擎的选择</strong>——仿真环境设计的核心决策之一：游戏引擎（为视觉特效与任务可信度优化，如破坏、流体）并不为高精度关节动力学与物理接触建模而生，"感知上可能好一些，action 这块不太准"；机器人学引擎（MuJoCo 等）优先保证接触动力学、摩擦力与驱动器模型的准确性，高效易用而备受青睐；PhysX 虽支持 GPU 加速，但忽略了某些摩擦力建模，不适合高精度控制任务——在不准确的物理引擎里训练出的控制策略，到物理世界就会在"力不足"的时刻失败。</p>
+
+  <h3><span class="h3-tick">▸</span>三大 Sim-to-Real 方法论</h3>
+  <figure class="p-img">
+    <img src="./vl08-robot/assets/vl08-methods.png" alt="Sim2Real 方法论总结表" loading="lazy">
+    <figcaption>课件原页：核心方法论总结——领域随机化 / 系统辨识 SysID / 领域自适应 DA 的目标、数据需求、解决的鸿沟、优势与局限横评。</figcaption>
+  </figure>
+  <div class="pt-list">
+    <span><strong>领域随机化（Domain Randomization）</strong>：训练时在仿真环境引入足够多的变化——<strong>视觉随机化</strong>（纹理、光照、视场、物体颜色）迫使模型学本质特征而非仿真纹理；<strong>动力学随机化</strong>（质量、摩擦系数、驱动器延迟）让控制策略对未建模物理效应鲁棒。哲学：不追求单一高保真，而是让真实世界看起来只是"多样性中的一种"</span>
+    <span><strong>系统辨识（System Identification, SysID / 数字暖身）</strong>：用实验数据为物理系统建立数学模型——调整仿真器参数尽可能匹配真实机器人。通用流程：<strong>数据采集</strong>（真机执行激励轨迹，记录关节角度 / 速度 / 电机指令）→ <strong>参数估计</strong>（最小二乘等优化方法估计质量、惯量、摩擦力）→ <strong>模型验证</strong>（用未见过的真机数据验证仿真器预测精度）。对需要高保真动力学的敏捷运动与精确控制至关重要——仿真器成为机器人的高精度数字孪生，直接解决物理鸿沟</span>
+    <span><strong>领域自适应（Domain Adaptation）</strong>：学习仿真域 → 现实域的映射。<strong>像素级</strong>：以 CycleGAN 为代表的 GAN 类转换器把合成图像转化成视觉上与真实图无法区分的图像；<strong>特征级</strong>：在学习到的特征空间中对齐仿真与真实数据的分布，使策略学到领域不变的表示</span>
+  </div>
+
+  <figure class="demo">
+    <figure class="p-img"><img src="./vl08-robot/assets/demo-shots/svg-s2r.png" alt="动图 svg-s2r" loading="lazy"><figcaption>动图 svg-s2r（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+    <figcaption>动图 1 · Sim2Real：鸿沟从哪来、三大方法论怎么弥合</figcaption>
+  </figure>
+</section>
+
+<!-- ============ ② GVNav 与 SmartWay ============ -->
+<section id="sec2">
+  <div class="sec-head"><span class="sec-num">02</span><h2>前沿架构 I：GVNav 与 SmartWay</h2></div>
+
+  <h3><span class="h3-tick">▸</span>GVNav：低视点的"感知驱动"方案</h3>
+  <p>GVNav（Ground-level Viewpoint VLN in Continuous Environments）的本质是<strong>"感知驱动"的传统 VLN 框架</strong>：它解决的是物理层面、与传感器直接相关的问题——提升智能体从特定的、受限的具身视角"看见"并空间理解世界的能力。真实机器人摄像头贴近地面，而训练数据多来自人类视点——这种<strong>物理高度差异导致的视点不匹配</strong>会引发连锁性的导航失败：</p>
+  <figure class="p-img">
+    <img src="./vl08-robot/assets/vl08-gvnavfail.png" alt="视点不匹配的连锁失败" loading="lazy">
+    <figcaption>课件原页：连锁性导航失败三卡——感知失真与记忆偏差（人类视角训练的策略在机器人视角下认识的环境截然不同）、视觉模糊、路点预测能力下降。</figcaption>
+  </figure>
+  <figure class="p-img">
+    <img src="./vl08-robot/assets/vl08-gvnavcore.png" alt="GVNav 核心模块" loading="lazy">
+    <figcaption>课件原页：GVNav 核心模块——① Waypoint Predictor：MP3D（61 scans）+ HM3D（800 scans）+ Gibson（491 scans）合并训练，共 212,924 个训练样本（较单一数据集提升 22.02 倍），增强路点预测网络的泛化性；② Navigation Policy：提出<strong>加权历史观测机制</strong>，融合时空上下文，通过 Multi-view Transformer 自适应选择最优视角特征，解决遮挡与视角差异问题。</figcaption>
+  </figure>
+  <figure class="p-img">
+    <img src="./vl08-robot/assets/vl08-gvnav.png" alt="GVNav 整体框架" loading="lazy">
+    <figcaption>课件原页：GVNav 整体框架——路点预测 + 拓扑导航（Mapping / Exploration / Topological Navigation）的完整数据流。</figcaption>
+  </figure>
+  <div class="pt-list">
+    <span><strong>多数据集加持的 Waypoint Predictor</strong>：单个数据集（如 MP3D）只有 61 个场景（scans）——把 MP3D / HM3D / Gibson 三个数据集合并训练（21 万+ 样本，较单一数据集提升 22.02 倍），路点预测器的跨环境泛化能力显著提升</span>
+    <span><strong>加权历史观测</strong>：历史帧不再一视同仁——按时空相关性加权，Transformer 自动挑出"当前决策最该参考的历史视角"，缓解低视点下的遮挡与视角差异</span>
+    <span><strong>定位</strong>：GVNav 代表了 <strong>LLM 范式普及之前</strong>，研究者如何用精巧的模块设计解决具体物理挑战的思路——在具身化之后更好地适应低视点观测</span>
+  </div>
+
+  <h3><span class="h3-tick">▸</span>SmartWay：MLLM 零样本导航器 + 回溯</h3>
+  <figure class="p-img">
+    <img src="./vl08-robot/assets/vl08-smartway.png" alt="SmartWay 路点预测对比" loading="lazy">
+    <figcaption>课件原页：SmartWay 将 MLLM（如 LLaVA 类模型）作为核心"导航器"，以<strong>零样本</strong>方式利用其推理能力解决具身化挑战；左侧 Precise Waypoint Predictor vs 右侧 Gen + improved Waypoint Predictor 对比。</figcaption>
+  </figure>
+  <figure class="p-img">
+    <img src="./vl08-robot/assets/vl08-smartnav.png" alt="SmartWay MLLM 导航器" loading="lazy">
+    <figcaption>课件原页：SmartWay 两件套——① 零成本的领域专家提示系统：将 VLN 的常识映射到一个精心设计的提示中，一次性引导导航器读取模态预训练等；② 具备回复功能的动态路径规划 Backtracking：动态的"整理规划"已经包含核心信息，若 MLLM 确定当前无法找到任何与指令语义对齐的视觉内容，则触发<strong>回溯</strong>（backtracking）重新决策——第一步是生成任务需要重置或更新路径点，避免了陷入无效区域（兜圈子）的困境。</figcaption>
+  </figure>
+  <figure class="p-img">
+    <img src="./vl08-robot/assets/vl08-smartlim.png" alt="SmartWay 的局限" loading="lazy">
+    <figcaption>课件原页：SmartWay 的局限四卡——计算成本与延迟（每步调用大型 MLLM 的开销与推理延迟，限制在资源受限机器人平台上的实时应用）、<strong>回溯逻辑的鲁棒性</strong>（回溯有效性高度依赖 MLLM 准确判断失败状态，误判可能无法正确触发回溯，甚至陷入"尝试失败—触发—回溯"死循环）、对 MLLM 质量的依赖（偏见、幻觉或推理错误导致次优导航，性能上限受制于外部模型发展）、环境复杂性的挑战（真实家居环境比 MP3D 等标准基准更杂乱、更动态，表现仍是开放性问题）。</figcaption>
+  </figure>
+  <p>SmartWay 的意义在于路线验证：<strong>不训练，纯靠 MLLM 的零样本推理 + 提示工程 + 回溯机制</strong>也能在真实形态的连续环境里导航。但四条局限恰好是第六章"模块化双刃剑"的真机版——MLLM 的每一步推理都是成本、都是故障点。</p>
+<figure class="p-img"><img src="./vl08-robot/assets/demo-shots/svg-gvnav.png" alt="动图 svg-gvnav" loading="lazy"><figcaption>动图 svg-gvnav（打印版为静态帧；交互版见本章网页）</figcaption></figure>
+</section>
+
+<!-- ============ ③ NaVid 与 Uni-NaVid ============ -->
+<section id="sec3">
+  <div class="sec-head"><span class="sec-num">03</span><h2>前沿架构 II：NaVid 与 Uni-NaVid</h2></div>
+
+  <p><strong>NaVid</strong>（第六章已详拆）在真机语境下再放异彩：基于视频的 VLM，输入只有 RGB 视频流 + 指令，输出可执行动作——<strong>主动规避里程计 / 深度等"模拟器特有、真机不可靠"的输入</strong>，混合训练（模拟 VLN 51 万样本 + 真实世界图文 76.3 万样本）。它在"机器人 VLN"的实机评测中是目前表现最好的路线之一，也是本章四个框架里<strong>唯一端到端微调锻造的"专才"</strong>。</p>
+
+  <p><strong>Uni-NaVid</strong> 则完成了从"专才"到"通才"的跨越：</p>
+  <figure class="p-img">
+    <img src="./vl08-robot/assets/vl08-uninavid.png" alt="Uni-NaVid 架构总览" loading="lazy">
+    <figcaption>课件原页：Uni-NaVid——第一个统一所有具身导航任务的视频基础 VLA 模型（训练数据：3.6M 条自我中心视频，覆盖室内引导导航 / 室外陆地导航 / 物体指代 / 人类跟随四类任务）；建立在大型视频语言模型（video-based VLM，受 LLaMA-VID 等工作启发）之上，同时满足真实世界机器人对实时性的严苛要求。</figcaption>
+  </figure>
+  <figure class="p-img">
+    <img src="./vl08-robot/assets/vl08-uninavid2.png" alt="Uni-NaVid 的三个关键部分" loading="lazy">
+    <figcaption>课件原页：架构三部分——① 视觉编码器：采用强大的 <strong>EVA-CLIP</strong> 处理每一帧 RGB 图像，输出视觉令牌；② 语言/推理核心：作为"大脑"的 LLM，深度融合视觉与语言信息，做出决策；③ <strong>动作解码器</strong>：将 LLM 输出的动作令牌解码为机器人可执行的底层、离散动作。</figcaption>
+  </figure>
+
+  <h3><span class="h3-tick">▸</span>关键技术一：在线视觉令牌合并（Online Visual Token Merging）</h3>
+  <figure class="p-img">
+    <img src="./vl08-robot/assets/vl08-tokenmerge.png" alt="在线视觉令牌合并机制" loading="lazy">
+    <figcaption>课件原页：Online Visual Token Merging——视频按区块（chunk）式压缩处理：早期帧 1×1 Growing &amp; Merging 逐块合并（Long-Term Memory），近期帧经 Grid Pooling 压缩（H×4，Short-Term Memory），当前帧完整保留（Current Observation，1×64）。它直接关系到模型能否在物理硬件上高效运行。</figcaption>
+  </figure>
+  <p>真机上的视频流是<strong>无限长</strong>的——不能像离线推理那样把全部历史塞进上下文。合并机制按时间距离分层处理：<strong>早期令牌合并</strong>（时间跨度大、变化慢的场景合并压缩——保留记忆）、<strong>近期令牌合并</strong>（中等跨度，保留重要上下文）、<strong>本级令牌保留</strong>（最新帧完全保留，捕捉当前细节）。随着导航进行，老令牌不断被合并归档，上下文长度被钉死在预算内——这是 VLA 模型能"跑在物理硬件上"的前提。对比第三章：RecBERT 用一个 state token 压缩历史、HAMT 分层编码完整历史、DUET 存拓扑图——Uni-NaVid 的在线合并是这条"记忆压缩"演化线在大模型时代的最新答案。</p>
+
+  <h3><span class="h3-tick">▸</span>关键技术二：多任务多模态训练</h3>
+  <figure class="p-img">
+    <img src="./vl08-robot/assets/vl08-multitask.png" alt="Uni-NaVid 多任务训练方案" loading="lazy">
+    <figcaption>课件原页：Uni-NaVid 多任务、多模态训练方案表——四类模拟导航数据（视觉-语言导航 VLN：VLN-CE R2R/RxR，240 万；目标驱动导航 ObjectNav：HM3D，48.3 万；具身问答 EQA：MP3D-EQA，25 万；人类跟随：Habitat 3.0 自建基准，54.4 万）+ 一类真实世界语义数据（视频问答/描述：互联网视频，230 万），总计约 <strong>590 万样本</strong>多任务统一学习，塑造具备通用导航能力的具身智能体。</figcaption>
+  </figure>
+  <p>统一的代价是数据配方：课件的多任务表列得很具体——<strong>四类模拟导航任务</strong>（视觉-语言导航 VLN、目标导航 ObjectNav、具身问答 EQA、人类跟随）<strong>+ 一类真实世界视频问答/描述</strong>，合计约 590 万样本，缺一不可——这本质上是第五章"代理任务金字塔"在真机时代的扩展版：What（多模态对齐）+ How（各导航任务的形态）都要喂。加上输出端的<strong>基于预见性的动作规划（Foresight-based Action Planning）</strong>——不只输出当前步，还预测未来数步（呼应第四章 TDR 的前瞻思想），保证真机执行的平滑性与实时性。</p>
+
+  <figure class="p-img">
+    <img src="./vl08-robot/assets/vl08-uninavidlim.png" alt="Uni-NaVid 的局限性和未来" loading="lazy">
+    <figcaption>课件原页：Uni-NaVid 的局限性和未来三卡——① <strong>有限的任务范围</strong>：统一的核心仍是"导航身体任务"，是具身智能的子集；未来方向是覆盖更多样的动作输出（如机械臂操作）、更丰富的感官输入、更多任务类型的纳入。② <strong>机器人形态假设</strong>：模型基于轮式/标准尺寸机器人训练，直接部署到尺寸差异巨大的平台性能可能下降；未来方向是适配不同尺寸的具身平台（四足、人形、自驾机器人等）。③ <strong>简单的轨迹预测</strong>：目前动作输出仍是较简单的路点式规划；未来方向是引入感知-导航-规划级联模块（避障的横向规划、半自主规划层）与更完整的运动控制策略。</figcaption>
+  </figure>
+</section>
+
+<!-- ============ ④ 课程总结 ============ -->
+<section id="sec4">
+  <div class="sec-head"><span class="sec-num">04</span><h2>课程总结：八章知识地图</h2></div>
+
+  <p>全课程的收官总结——讲师把八章内容浓缩为六个阶段的知识地图：</p>
+  <table class="steps">
+    <thead><tr><th>阶段</th><th>章</th><th>关键词</th></tr></thead>
+    <tbody>
+      <tr><td><strong>基础奠基：任务的诞生</strong></td><td>第一章 / 第二章</td><td>具身智能与 VLN 定义、六大挑战；R2R 起步与数据集"补短板"接力、SR / NE / SPL 指标体系</td></tr>
+      <tr><td><strong>方法论深化：如何有效学习</strong></td><td>第三章 / 第四章</td><td>Seq2Seq → 融合模型 → Transformer 记历史（架构演化）；IL（BC / 分布偏移 / Speaker-Follower 疫苗）→ RL（奖励设计 / RCM）→ SFT+RFT 混合范式</td></tr>
+      <tr><td><strong>泛化能力突破：预训练</strong></td><td>第五章</td><td>数据稀缺的恶性循环与破口；MLM / ITM / SAP / TOM 代理任务金字塔；PREVALENT / RecBERT / Airbert / BEVBert</td></tr>
+      <tr><td><strong>大模型时代：从执行到规划</strong></td><td>第六章</td><td>LLM 作为认知核心（发现 → 接地）；NavGPT 零样本 / MiC 交互式 / NaVid 微调专家；接地、幻觉、因果世界模型</td></tr>
+      <tr><td><strong>前沿探索：飞向天空</strong></td><td>第七章</td><td>6-DoF 连续控制、UAV-VLN / VLFly / OpenFly-Agent；AirSim / AerialVLN / OpenFly 生态</td></tr>
+      <tr><td><strong>具身化：从仿真到物理世界</strong></td><td>本章</td><td>Sim2Real 三大方法论；GVNav / SmartWay / NaVid / Uni-NaVid；在线令牌合并与前瞻规划</td></tr>
+    </tbody>
+  </table>
+
+  <div class="summary-grid">
+    <div class="sum-card">
+      <div class="s-num">要点 1</div>
+      <div class="s-title">Sim2Real 是复合题不是单选题</div>
+      <p>POMDP 四组件（S/A/T/R）处处有偏 + 视点形态差异 + 观测受限 + 真实物理 —— SR 掉 30%。解法必须分模块打：域随机化治鲁棒、SysID 治物理、域自适应治视觉；模块化 / 分层化成为必然选择。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 2</div>
+      <div class="s-title">四个框架 = 一条演化线</div>
+      <p>GVNav（LLM 时代前的感知驱动精巧模块）→ SmartWay（MLLM 零样本 + 回溯，可解释但每步都是成本）→ NaVid（端到端微调的专才，真机最优）→ Uni-NaVid（统一 VLA 通才：在线令牌合并 + 前瞻规划）。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 3</div>
+      <div class="s-title">真机的两个硬约束</div>
+      <p>① 无限长视频流 → Online Visual Token Merging 三层分层压缩（早期合并 / 近期合并 / 当前保留）；② 实时性 → 前瞻性动作规划一次出多步，兼顾平滑与算力预算。</p>
+    </div>
+    <div class="sum-card">
+      <div class="s-num">要点 4</div>
+      <div class="s-title">课程的收束视角</div>
+      <p>从"任务的诞生"到"具身化的跨越"，主线始终是：任务定义（数据集）→ 学习范式（IL/RL/预训练/LLM）→ 动作空间（离散 → 连续 → token）→ 部署（Sim2Real）。VLN 的终点是"听懂人话、走得动真世界"的具身智能。</p>
+    </div>
+  </div>
+
+  <div class="callout deeper">
+    <div class="co-title">📐 与站内课程的坐标（全课总结版）</div>
+    <p>八章走完，回头再看自动驾驶线：<strong>第一章的任务闭环 ↔ 整车"感知-决策-控制"回路</strong>；第四章的 IL/RL/SFT+RFT ↔ 老王课"数据驱动的轻决策"与 Course 04 的 MDP/MPC；第五章的预训练 ↔ "先仿真后实车"的数据策略；第六章 LLM 认知核心 ↔ 自动驾驶大模型（端到端 VLA 化）浪潮；第七章空中连续控制 ↔ 规划控制的动力学约束；本章的 Sim2Real ↔ 仿真回灌、影子模式与实车验证。两条线最后汇成同一句话：<strong>模型在仿真里学的每一分能力，都要在物理世界重新"过磅"</strong>。</p>
+  </div>
+
+  <div class="callout good">
+    <div class="co-title">🎓 全课程完结</div>
+    <p>8 章全部整理完毕。建议收官动作：① 重做第一~二章的思考题（数据集与指标的判断力最保值）；② 把 Project 1-4 的作业串成一条实践线（MP3D → Habitat/VLN-CE → REVERIE/DUET → AerialVLN）；③ 关注 EAI Workshop（每年 CVPR / ECCV）跟踪具身智能最新进展——本课教你的是"地图"，前沿由你继续探索。</p>
+  </div>
+
+  <h3><span class="h3-tick">▸</span>思考题</h3>
+  <ol class="pts">
+    <li>把 Sim2Real Gap 的 POMDP 四组件偏移与第七章"级联效应"对照：哪个偏移最难单独修复？为什么"模块化分治"是工程上的必然而非偷懒？</li>
+    <li>GVNav 用三个数据集合并训练 Waypoint Predictor——为什么路点预测可以跨数据集泛化，而导航策略不能？这与第二章"waypoint prediction 与指令无关"的设计有什么因果关系？</li>
+    <li>SmartWay 的 Backtracking 与第二章 HANNA 的"策略性求助"、第一章的"图上可回头"有什么演化关系？零样本方案靠什么替代"训练时学会恢复"？</li>
+    <li>NaVid 抛弃深度与里程计（第六章）在本章真机评测中兑现了多少价值？列出它规避了 Sim2Real 解构中的哪几个偏移组件。</li>
+    <li>Uni-NaVid 的在线令牌合并与 RecBERT 的 state token、HAMT 的分层编码、BEVBert 的 BEV 记忆同属"历史压缩"谱系——按"压缩率 / 信息损失 / 实时性"给四者排序并说明适用场景。</li>
+    <li>如果让你为真机 VLN 设计一条数据闭环（对照 OpenFly 工具链与 NaVid 的 co-training），哪一环最贵？哪一环最容易被忽视？</li>
+  </ol>
+</section>
+
+
+</section></main>
+<header class="hero"><div class="container"><div class="kicker">PJ · 视觉语言导航 VLN</div><h1>实操 Project：从模拟器到真任务的四个动手项目</h1><p class="sub">八章理论之外的<strong>动手环节</strong>：Project 1 在 <strong>Matterport3D 模拟器</strong>里复现 <strong>Seq2Seq + R2R</strong>（第 2 章）；Project 2 进军<strong>连续环境</strong>——<strong>Habitat 模拟器 + VLN-CE</strong>（第 4 章）；Project 3 复现<strong>目标导向</strong>的 <strong>REVERIE + DUET</strong> 双尺度图 Transformer（第 6 章）；Project 4 升维到<strong>空中</strong>——<strong>AirSim/UE4 + AerialVLN</strong>（第 7 章）。每个项目都配 Docker 基础环境镜像、标准目录结构与成果交付表。</p><div class="badges"><span class="badge">4 个 Project</span><span class="badge">模拟器安装 + 数据准备 + 模型复现</span><span class="badge">MatterSim · Habitat · DUET · AirSim</span><span class="badge">含 Docker 环境与交付表</span></div></div></header>
+<main class="container has-math"><section>
+
+
+<!-- ============ ① 全景 ============ -->
+<section id="sec1">
+  <div class="sec-head"><span class="sec-num">01</span><h2>四个 Project 全景：路线图与共同套路</h2></div>
+
+  <p>理论八章讲的是"为什么"与"是什么"；这四个 Project 教的是<strong>"怎么做"</strong>——从装模拟器、下数据集，到跑通基线模型、提交训练结果。四个项目与章节的对应关系是一条刻意设计的难度阶梯：</p>
+
+  <div class="table-wrap">
+    <table>
+      <tr><th>Project</th><th>对应章节</th><th>模拟器</th><th>数据集 / 任务</th><th>复现模型</th><th>交付物</th></tr>
+      <tr><td><strong>P1</strong></td><td>第 2 章（配讲解视频）</td><td>Matterport3D（MatterSim）</td><td>R2R · 离散节点导航</td><td>Seq2Seq（自己补编码器 + 解码器）</td><td>模型代码 + 训练曲线（length / nav_error / SR / SPL）</td></tr>
+      <tr><td><strong>P2</strong></td><td>第 4 章</td><td>Habitat（habitat-sim v0.1.7）</td><td>VLN-CE · 连续环境</td><td>Seq2Seq 连续环境基线</td><td>训练与测试运行结果</td></tr>
+      <tr><td><strong>P3</strong></td><td>第 6 章</td><td>Matterport3D Simulator</td><td>REVERIE · 目标物体定位</td><td>DUET（双尺度图 Transformer）</td><td>训练脚本运行 + 参数调整结果</td></tr>
+      <tr><td><strong>P4</strong></td><td>第 7 章</td><td>AirSim / UE4</td><td>AerialVLN · 空中连续导航</td><td>AirVLN 任务复现</td><td>项目运行结果</td></tr>
+    </table>
+  </div>
+
+  <div class="pt-list">
+    <span><strong>难度阶梯</strong>：P1 离散节点（跳棋）→ P2 连续控制（连续环境，动作空间更细）→ P3 加"目标定位"考核 → P4 升维到 3D 空中——正好把第 2、4、6、7 章的理论各"落地"一次</span>
+    <span><strong>共同套路</strong>：每个项目都是三段式——<strong>任务 1 模拟器安装与数据准备</strong>（最繁琐）、<strong>任务 2 模型复现</strong>（真正的学习目标）、<strong>附录</strong>（Docker 镜像 + 目录结构 + 成果交付表）</span>
+    <span><strong>环境要求</strong>：Ubuntu ≥18.04、conda、GPU 显存 ≥4G；P4 例外——需要 UE4 渲染，课程开发用的是 <strong>4090 显卡 + 32 核 128G 内存</strong></span>
+  </div>
+</section>
+
+<!-- ============ ② P1 ============ -->
+<section id="sec2">
+  <div class="sec-head"><span class="sec-num">02</span><h2>Project 1 · Matterport3D + R2R + Seq2Seq（含讲解视频）</h2></div>
+
+  <p>唯一配有<strong>作业讲解视频</strong>（第 2 章第 5 节）的项目。总体目标三条：掌握 MatterSim 安装与基础使用；<strong>理解并实现</strong>基于 Seq2Seq 的 VLN 基线模型（instruction-to-action）；在 R2R 上训练一个能按自然语言指令导航的智能体。</p>
+
+  <h3>任务 1：MatterSim 的安装与使用（三个子任务）</h3>
+  <div class="pt-list">
+    <span><strong>子任务 1 安装模拟器</strong>：Ubuntu 18.04 下 apt 一路装依赖即可；<strong>Ubuntu 20.04+ 的坑</strong>——官方不再支持 apt 装 OpenCV3，必须手动下载 opencv 3.4.15 与 opencv_contrib 源码、cmake 编译安装（作业文档给了完整命令），再装 MatterSim 剩余依赖；然后克隆 MatterSim 源码编译、配置环境变量，<strong>python 导入 testsim 包成功即算装好</strong></span>
+    <span><strong>子任务 2 下载场景数据</strong>：没有场景数据模拟器跑不起来——按脚本下载 2 个示例场景（1LXtFkjw3qL、pa4otMbVnkk）的 skybox_images 与 undistorted_camera_parameters，解压到对应目录；注意<strong>下载的图片还要做预处理</strong>；完成后运行 demo，可以<strong>用键盘交互</strong>：切视角、移动位置</span>
+    <span><strong>子任务 3 调用 Python API</strong>：开始一个场景（newEpisode）→ 执行动作（step）→ 获取当前状态（getState：视角、可行动作、RGB 观测）——这三个接口就是后面所有导航循环的原子操作</span>
+  </div>
+
+  <h3>任务 2：基于 Seq2Seq 的 R2R 复现（三个子任务）</h3>
+  <div class="pt-list">
+    <span><strong>准备数据</strong>：为简化训练，任务 2 <strong>不再使用任务 1 的场景数据</strong>，而是用官方提供的、由 ResNet <strong>预先生成的图像特征</strong>来描述环境——下载图像特征文件与 R2R 数据（指令 + 对应视觉轨迹路径）即可</span>
+    <span><strong>模型实现</strong>：作业给出带空缺的代码骨架，需要完成两处——<strong>补全编码器（encoder）部分与解码器（decoder）部分</strong>，拼出完整的 Seq2Seq 模型（正是第 3 章第一个架构的动手版）</span>
+    <span><strong>训练与测试</strong>：在 R2R 上训练，观察 length、nav_error、SR、SPL 四个关键指标随训练的变化——这就是第 1 页动图里那"三件套 + 长度"的实战</span>
+  </div>
+
+  <figure class="p-img">
+    <img src="./vl09-project/assets/p1.png" alt="Project 1 作业首页" loading="lazy">
+    <figcaption>Project 1 作业说明首页：Matterport3D 模拟器与 R2R 数据集——总体目标、两个任务与附录结构。</figcaption>
+  </figure>
+
+  <div class="callout"><strong>不想装环境？</strong>附录 1 提供基于 <strong>Docker 的 VLN 基础环境镜像</strong>（含 MatterSim、R2R 数据、Seq2Seq 基线模型与环境特征数据），可直接跳过任务 1 进入任务 2；附录 2 给出标准<strong>目录结构</strong>——装完数据后对照它检查"文件应该在哪"，判断自己的操作有没有跑偏。</div>
+</section>
+
+<!-- ============ ③ P2 ============ -->
+<section id="sec3">
+  <div class="sec-head"><span class="sec-num">03</span><h2>Project 2 · Habitat + VLN-CE 连续环境</h2></div>
+
+  <p>从离散节点图"下地"：<strong>VLN-CE</strong> 把 R2R 指令搬进<strong>连续环境</strong>——智能体不再在预建导航图上做选择题，而是输出连续控制（前进距离、转向角度）。这正是第 2 页"模拟 vs 真实"讨论的落地点。</p>
+
+  <div class="pt-list">
+    <span><strong>任务 1 Habitat 安装</strong>：conda 创建 vlnce 环境（python 3.7），安装 <strong>habitat-sim v0.1.7 headless</strong>——特意用<strong>老版本</strong>以适配 VLN-CE 依赖（最新版安装请自行参考官方仓库）；安装太慢可用 mamba 提速；随后下载示例场景、运行 demo 验证</span>
+    <span><strong>任务 2 VLN-CE 数据准备</strong>：下载 VLN-CE 数据集并了解数据组成——JSON 里的每条样本是"指令 + 起点位姿 + 参考路径"，与 R2R 的图路径表示不同</span>
+    <span><strong>任务 3 基线复现</strong>：安装依赖，在 Habitat 里复现 <strong>Seq2Seq 连续环境基线</strong>，用 VLN-CE 训练一个连续控制导航智能体</span>
+    <span><strong>附录</strong>：Docker 版 VLN-CE 基础环境、标准目录结构、成果交付表——交付物是<strong>在 VLN-CE 上训练 seq2seq 产生的运行结果</strong></span>
+  </div>
+
+  <figure class="p-img">
+    <img src="./vl09-project/assets/p2.png" alt="Project 2 作业首页" loading="lazy">
+    <figcaption>Project 2 作业说明首页：Habitat 模拟器与 VLN-CE 数据集——conda 安装 habitat-sim 0.1.7、数据准备与基线复现。</figcaption>
+  </figure>
+</section>
+
+<!-- ============ ④ P3 ============ -->
+<section id="sec4">
+  <div class="sec-head"><span class="sec-num">04</span><h2>Project 3 · REVERIE + DUET 目标导向</h2></div>
+
+  <p>对应第 6 章前的目标导向任务：<strong>REVERIE</strong>（Remote Embodied Visual Referring Expression in Real Indoor Environments）不只要求按指令导航，还要求<strong>抵达目标区域后识别并定位目标物体</strong>——"导航 + 视觉指代表达"的联合任务，综合考察语言理解、空间推理、视觉识别与跨模态融合。</p>
+
+  <div class="pt-list">
+    <span><strong>任务 1 REVERIE 数据集</strong>：了解数据结构 → 下载（完整解压约 20+GB，<strong>可只下 REVERIE 部分约 2.4GB</strong>）→ <strong>路径可视化</strong>（把参考路径画到场景俯视图上，直观感受"远程指代"的含义）</span>
+    <span><strong>任务 2 DUET 复现</strong>：安装 Matterport3DSimulator → 安装 DUET 依赖（含预训练模型 <span class="mono">model_LXRT.pth</span>，wget 到 datasets/pretrained）→ 运行训练脚本 → <strong>参数调整</strong>（DUET 是双尺度图 Transformer：全局图 + 局部决策协同，第 3 章末讲过它的机制）</span>
+    <span><strong>附录</strong>：Docker 版 VLN-DUET 基础环境、目录结构、成果交付表——交付训练脚本运行与调参结果</span>
+  </div>
+
+  <figure class="p-img">
+    <img src="./vl09-project/assets/p3.png" alt="Project 3 作业首页" loading="lazy">
+    <figcaption>Project 3 作业说明首页：REVERIE 数据集与 DUET 模型——数据下载（可只下 2.4GB）、路径可视化与 DUET 复现调参。</figcaption>
+  </figure>
+</section>
+
+<!-- ============ ⑤ P4 ============ -->
+<section id="sec5">
+  <div class="sec-head"><span class="sec-num">05</span><h2>Project 4 · AerialVLN + AirSim 空中导航</h2></div>
+
+  <p>升维到第 7 章的空中世界：<strong>AerialVLN</strong> 基于 <strong>AirSim（UE4 引擎渲染）</strong>——连续 3D 空间、俯仰/偏航/高度全自由度。注意硬件门槛：</p>
+
+  <div class="callout"><strong>算力提示</strong>：本项目用 UE4 做渲染，对算力要求较高——课程开发用服务器为 <strong>RTX 4090 显卡、32 核 128G 内存</strong>。低配机器建议先做 P1-P3。</div>
+
+  <div class="pt-list">
+    <span><strong>任务 0 建立工作目录</strong>：<span class="mono">mkdir AirVLN_ws/ENVs AirVLN_ws/DATA</span>——后续所有步骤都在 AirVLN_ws 下进行（ENVs 放模拟器环境、DATA 放数据）</span>
+    <span><strong>任务 1 AirSim 安装</strong>：conda 建 AirVLN 环境（python 3.8）、<span class="mono">pip install airsim==1.7.0</span>；安装 <strong>AirSim 插件</strong>并下载 <strong>AirVLN 场景模拟器</strong></span>
+    <span><strong>任务 2 复现 AirVLN</strong>：准备 AirVLN 数据集、了解数据组成，复现 AirVLN 任务（连续控制：三维位移 + 姿态）</span>
+    <span><strong>附录</strong>：目录结构、成果交付表——交付项目运行结果</span>
+  </div>
+
+  <figure class="p-img">
+    <img src="./vl09-project/assets/p4.png" alt="Project 4 作业首页" loading="lazy">
+    <figcaption>Project 4 作业说明首页：AerialVLN 模拟器与 AirVLN 任务——AirSim/UE4 渲染、4090 级算力要求与复现步骤。</figcaption>
+  </figure>
+</section>
+
+<!-- ============ ⑥ 方法论 ============ -->
+<section id="sec6">
+  <div class="sec-head"><span class="sec-num">06</span><h2>实操方法论：环境坑、Docker 镜像与交付表</h2></div>
+
+  <p>四个项目做下来，真正可迁移的其实是这一节的三条"工程纪律"：</p>
+
+  <div class="pt-list">
+    <span><strong>版本即真理</strong>：P2 特意锁 habitat-sim <strong>v0.1.7</strong>、P4 锁 airsim <strong>1.7.0</strong>、P1 锁 OpenCV <strong>3.4.15</strong>——复现类作业的第一原则是"按文档锁定版本"，最新版 ≠ 能跑通</span>
+    <span><strong>两条路任选</strong>：每个项目都提供 <strong>Docker 基础环境镜像</strong>（跳过繁琐的环境安装直奔模型复现）与<strong>逐步安装路径</strong>（学环境搭建本身）。时间紧走 Docker，想学运维走逐步——但建议至少亲手装一次 P1，装环境的坑（源码编译 OpenCV、场景数据预处理）只有踩过才知道</span>
+    <span><strong>对照目录结构自查</strong>：每个项目附录都给标准<strong>目录树</strong>——环境安装与数据准备涉及大量"文件该放哪"的决策，拿自己的目录对照附录，跑偏立刻能发现</span>
+    <span><strong>交付物即学习证据</strong>：P1 要训练曲线（length / nav_error / SR / SPL 四指标变化过程），P2/P3/P4 要运行结果——只跑通不够，<strong>要留下可复查的量化痕迹</strong>，这与第 1 页"三件套评估"一脉相承</span>
+  </div>
+
+  <div class="callout">建议顺序：<strong>P1 → P2 → P3 → P4</strong>。P1 有讲解视频带入门；P2 学会连续环境；P3 上手图 Transformer 与调参；P4 留给有 4090 级算力或云端 GPU 的同学——四个做完，第八章讲到的所有真实机器人系统的技术栈你就都亲手摸过一遍了。</div>
+</section>
+
+<div class="summary-grid">
+  <div class="sum-card"><h3>四项目阶梯</h3><p>P1 MatterSim+R2R+Seq2Seq（离散）→ P2 Habitat+VLN-CE（连续）→ P3 REVERIE+DUET（目标定位）→ P4 AirSim+AerialVLN（空中 3D）——对应第 2/4/6/7 章各落地一次。</p></div>
+  <div class="sum-card"><h3>共同三段式</h3><p>任务 1 装模拟器备数据（最繁琐）→ 任务 2 复现模型（学习目标）→ 附录（Docker 镜像 / 目录结构 / 成果交付表）。版本锁定是第一原则。</p></div>
+  <div class="sum-card"><h3>关键版本</h3><p>habitat-sim v0.1.7（适配 VLN-CE）· airsim 1.7.0 · OpenCV 3.4.15 源码编译（Ubuntu 20.04+）· DUET 预训练底座 model_LXRT.pth。</p></div>
+  <div class="sum-card"><h3>算力门槛</h3><p>P1-P3 显存 ≥4G 即可；P4 需 UE4 渲染，课程开发用 4090 + 32 核 128G——低配机器先做完前三项。</p></div>
+  <div class="sum-card"><h3>P1 核心补码点</h3><p>Seq2Seq 骨架代码只挖空两处：encoder 与 decoder。任务 2 不用场景数据，改用 ResNet 预提图像特征 + R2R 指令-轨迹对。</p></div>
+  <div class="sum-card"><h3>交付物</h3><p>P1：模型代码 + 四指标训练曲线；P2：VLN-CE 训练结果；P3：训练脚本运行与调参结果；P4：项目运行结果——量化痕迹不可少。</p></div>
+</div>
+
+
+</section></main>
+
+<script src="../../_shared/site.js"></script>
+</body>
+</html>
