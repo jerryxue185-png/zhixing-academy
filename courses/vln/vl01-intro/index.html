@@ -333,7 +333,7 @@
   </div>
 
   <div class="formula-box">$$\text{SPL} = \frac{1}{N}\sum_{i=1}^{N} S_i \,\frac{l_i}{\max\big(p_i,\; l_i\big)}$$
-    <div class="f-cap">成功加权路径长度：$S_i$ 是否成功（失败即 0），$l_i$ 为起点到终点最短路径长度，$p_i$ 为实际行走长度。走得越接近理论最短路、得分越高——<strong>VLN 最核心的指标</strong></div>
+    <div class="f-cap">成功加权路径长度 Success weighted by Path Length：$S_i$ 是否成功（失败即 0），$l_i$ 为起点到终点最短路径长度，$p_i$ 为实际行走长度。走得越接近理论最短路、得分越高——<strong>VLN 最核心的指标</strong></div>
   </div>
 
   <div class="formula-box">$$\text{TL} = \sum_{i=1}^{n} d\big(p_i,\; p_{i+1}\big)$$
@@ -341,7 +341,7 @@
   </div>
 
   <div class="formula-box">$$\text{OSR} = \frac{1}{N}\sum_{i=1}^{N} \Big[\;\exists\, j:\; d\big(p_i^{(j)},\, \text{goal}\big) \le d_{\text{threshold}}\;\Big]$$
-    <div class="f-cap">Oracle 成功率：路径途中<strong>任何一点</strong>进入过成功半径即算（哪怕最后走丢了）。OSR 与 SR 的差值 ≈ "差在收尾停步"的那部分能力</div>
+    <div class="f-cap">Oracle 成功率 Oracle Success Rate：路径途中<strong>任何一点</strong>进入过成功半径即算（哪怕最后走丢了）。OSR 与 SR 的差值 ≈ "差在收尾停步"的那部分能力</div>
   </div>
 
   <div class="callout deeper">
