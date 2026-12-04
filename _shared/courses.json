@@ -19,6 +19,10 @@
     {
       "id": "math",
       "label": "数学基础 · 优化与估计"
+    },
+    {
+      "id": "career",
+      "label": "职业规划 · 转型与长期发展"
     }
   ],
   "courses": [
@@ -165,6 +169,22 @@
       "progressLabel": "8 / 8",
       "status": "done",
       "statusLabel": "🎉 完结"
+    },
+    {
+      "id": "career",
+      "track": "career",
+      "num": "Career 01",
+      "label": "具身智能职业规划",
+      "tag": "Career 01 · 转型实录",
+      "title": "具身智能转型与职业规划 · 实录与调研",
+      "desc": "从割草机器人（轮式底盘规控）转向具身智能的完整决策记录：VLN vs 机械臂上肢的方向选择（结论：轮式移动操作）、2026-12 招聘市场调研（薪资分档 / 跳槽加薪幅度 / 出货结构）、35+/40+ 职业寿命路线图（五条路线排序与「对结果负责」逻辑）、稀缺性公式与三问判断法、6 个月学习路径与站内课程映射。持续更新。",
+      "url": "./courses/career/",
+      "lectures": 2,
+      "lecturesLabel": "2 篇",
+      "progress": 100,
+      "progressLabel": "2 / 2",
+      "status": "doing",
+      "statusLabel": "🚧 持续更新"
     }
   ]
 }
